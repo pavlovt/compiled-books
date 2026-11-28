@@ -49,37 +49,28 @@ Use the `fetch` passed in the event, not the global one:
 - During SSR, responses fetched in a **universal** load are inlined into the HTML and replayed during hydration, so the browser does not fetch them again.
 
 ```ts
-// src/routes/orders/+page.ts (universal load)
+// src/routes/weather/[city]/+page.ts (universal load)
 import { error } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => {
-	const res = await fetch('/api/orders'); // the event's fetch, relative URL
-	if (!res.ok) error(res.status, 'Could not load orders');
-	return { orders: await res.json() };
+export const load: PageLoad = async ({ fetch, params }) => {
+	const url = `https://api.example.com/weather?city=${encodeURIComponent(params.city)}`;
+	const res = await fetch(url); // the event's fetch, not the global one
+	if (!res.ok) error(res.status, 'Weather service unavailable');
+	return { weather: await res.json() };
 };
 ```
 
-```ts
-// src/routes/api/orders/+server.ts
-import { error, json } from '@sveltejs/kit';
-import type { RequestHandler } from './$types';
-import { getOrders } from '#lib/server/orders.js';
+What happens when someone opens `/weather/sofia` directly:
 
-export const GET: RequestHandler = async ({ locals }) => {
-	if (!locals.user) error(401, 'Not signed in');
-	return json(await getOrders(locals.user.id));
-};
-```
+1. The load runs on the server and calls the weather API.
+2. SvelteKit embeds the response in the HTML it sends.
+3. When the page hydrates, the load runs again in the browser. Its `fetch(url)` is answered from the embedded copy, so the API is not called a second time.
+4. On a later client-side navigation to `/weather/varna`, the load runs only in the browser, and the same line is an ordinary request from the browser to the API. The API must allow that with CORS headers; if it does not, or it needs a secret key, call it from a server load instead.
 
-What happens when someone opens `/orders` directly:
+With the global `fetch`, steps 1 and 4 still work, but step 3 becomes a second, real request: every direct visit calls the API twice, and the page can flash if the two answers differ. `invalidate(url)` would also not re-run this load, because only the event’s `fetch` records the URL as a dependency.
 
-1. The load runs on the server. `'/api/orders'` resolves against the page’s origin, and the request carries the user’s session cookie, so `handle` sets `locals.user` and the endpoint returns *this user’s* orders.
-2. SvelteKit calls the `GET` handler in-process; no network request leaves the server.
-3. The JSON is embedded in the HTML. When the page hydrates, the load runs again in the browser, and its `fetch('/api/orders')` is answered from that embedded copy.
-4. On a later client-side navigation to `/orders`, the same line is an ordinary browser request.
-
-With the global `fetch` instead, step 1 throws (Node cannot resolve a relative URL), and even with an absolute URL the request would arrive without the cookie (a 401), go over HTTP, and be made a second time by the browser during hydration.
+The other two benefits apply to your own origin. A relative URL such as `fetch('/robots.txt')` works during SSR, and the request carries the visitor’s cookies. For your own data, though, do not `fetch` your own `+server.ts` from a load (Day 3): use a server load that imports the function from `#lib/server/` directly.
 
 ### Parallelism and waterfalls
 
