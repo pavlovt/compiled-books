@@ -17,6 +17,7 @@ Each of the three *in Depth* books has 20 chapters, a preface, answers to the ch
 ```
 build.py                 builds the EPUBs into dist/
 style.css                shared stylesheet for every book
+svelte-as-vue.lua        pandoc filter: highlights ```svelte blocks with the Vue highlighter
 fonts/                   Source Sans 3, embedded in every EPUB (SIL OFL, see fonts/LICENSE.txt)
 books/<name>/meta.yaml   title page, EPUB metadata, output file name
 books/<name>/cover.png   cover image (optional)

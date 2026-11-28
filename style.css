@@ -29,6 +29,11 @@ hr { border: none; border-top: 1px solid #d9d4cc; margin: 2em 0; }
    truncates long lines in readers that clip overflow. Force wrapping as a
    fallback; build.py also hard-wraps long code lines. */
 pre > code.sourceCode { white-space: pre-wrap !important; overflow-wrap: anywhere; word-wrap: break-word; }
-pre > code.sourceCode > span { max-width: 100%; }
+/* build.py removes pandoc's per-line spans, so the direct children of
+   code.sourceCode are now the colour spans for single tokens. Pandoc's rules
+   for line spans (inline-block, a 5em hanging indent, a fixed height when
+   empty) would make each token its own box; reset them to plain inline text. */
+pre > code.sourceCode > span { display: inline !important; text-indent: 0 !important;
+      padding-left: 0 !important; height: auto !important; line-height: inherit !important; }
 pre, pre code { white-space: pre-wrap !important; overflow-wrap: anywhere; word-wrap: break-word; }
 div.sourceCode { overflow: visible; }

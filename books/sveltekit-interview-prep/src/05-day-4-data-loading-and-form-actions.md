@@ -48,6 +48,39 @@ Use the `fetch` passed in the event, not the global one:
 - Internal requests (`/api/...`) are dispatched in-process, without HTTP.
 - During SSR, responses fetched in a **universal** load are inlined into the HTML and replayed during hydration, so the browser does not fetch them again.
 
+```ts
+// src/routes/orders/+page.ts (universal load)
+import { error } from '@sveltejs/kit';
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = async ({ fetch }) => {
+	const res = await fetch('/api/orders'); // the event's fetch, relative URL
+	if (!res.ok) error(res.status, 'Could not load orders');
+	return { orders: await res.json() };
+};
+```
+
+```ts
+// src/routes/api/orders/+server.ts
+import { error, json } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
+import { getOrders } from '#lib/server/orders.js';
+
+export const GET: RequestHandler = async ({ locals }) => {
+	if (!locals.user) error(401, 'Not signed in');
+	return json(await getOrders(locals.user.id));
+};
+```
+
+What happens when someone opens `/orders` directly:
+
+1. The load runs on the server. `'/api/orders'` resolves against the page’s origin, and the request carries the user’s session cookie, so `handle` sets `locals.user` and the endpoint returns *this user’s* orders.
+2. SvelteKit calls the `GET` handler in-process; no network request leaves the server.
+3. The JSON is embedded in the HTML. When the page hydrates, the load runs again in the browser, and its `fetch('/api/orders')` is answered from that embedded copy.
+4. On a later client-side navigation to `/orders`, the same line is an ordinary browser request.
+
+With the global `fetch` instead, step 1 throws (Node cannot resolve a relative URL), and even with an absolute URL the request would arrive without the cookie (a 401), go over HTTP, and be made a second time by the browser during hydration.
+
 ### Parallelism and waterfalls
 
 - All `load` functions for a route **start in parallel**. `await parent()` makes one wait for its parent: start independent work *before* awaiting `parent()`.

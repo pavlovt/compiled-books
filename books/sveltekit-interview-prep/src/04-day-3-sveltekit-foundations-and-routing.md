@@ -18,7 +18,33 @@
 
 SvelteKit never owns the HTTP server (the adapter or platform does). Its server API is built on web standards: `Request`, `Response`, `Headers`, `FormData`, `URL`.
 
-**The default experience:** the first request is server-rendered (SSR), the browser then **hydrates**, and further navigations are client-side: the router fetches only the data (`__data.json`) and code it needs. You can change this per route (Day 5).
+### The default experience: SSR first, then client-side navigation
+
+A SvelteKit app works in two phases. The first page a visitor opens is rendered on the server. Every navigation after that happens in the browser.
+
+**The first request** (the visitor types `/blog/hello` or follows a link from another site):
+
+1. The server runs every `load` for the route: the server loads (`+layout.server.ts`, `+page.server.ts`) and the universal ones (`+layout.ts`, `+page.ts`). During SSR universal loads run on the server too.
+2. It renders the components to HTML with that data. The browser can show real content before any JavaScript arrives, which helps first paint and search engines.
+3. It puts the `load` results into a `<script>` in the same HTML, serialized with `devalue`. Responses to `fetch` calls made in universal loads with the `fetch` that `load` receives are inlined as well.
+4. The browser loads the JavaScript and **hydrates** the page. Svelte keeps the HTML that is already there instead of building it again, and attaches event listeners and state to it. It reads the data from the page, so the loads do not run a second time and the browser makes no extra requests for them.
+
+**Every later navigation** (the visitor clicks `<a href="/blog/other">`):
+
+1. The client router intercepts the click on an internal link, so the browser does not load a new document.
+2. It fetches only what it does not have yet: the JavaScript chunks for the new route, and the data of its server loads from `/blog/other/__data.json`. That request returns only the server loads that have to run again. A parent layout whose data is still valid is skipped. Universal loads now run in the browser.
+3. It swaps the page component and updates the URL in the browser history. Layouts that both pages share are kept, so their state survives: an open menu, a playing video, a half-filled input.
+
+“Without a full reload” means the document is never thrown away. The browser does not download and parse the HTML, CSS and JavaScript again, and the screen does not go blank.
+
+| | First request | Later navigation |
+|---|---|---|
+| What the browser requests | `GET /blog/hello`: a full HTML document | `GET /blog/other/__data.json` (plus any new JS chunks): data only |
+| Who renders | The server, then the browser hydrates | The browser |
+| Universal `load` runs on | The server | The browser |
+| Server `load` runs on | The server | The server, reached through `__data.json` |
+
+The default project template puts `data-sveltekit-preload-data="hover"` on `<body>`, so the code and `__data.json` start loading when the pointer rests on a link. By the click the data is often already there. You can change all of this per route (Day 5).
 
 ### SvelteKit 3 versus 2: the visible changes
 
@@ -101,6 +127,18 @@ export const params = defineParams({
 });
 ```
 
+A matcher can also be a Standard Schema (Zod, Valibot, ArkType). The parameter is always a string, so `z.number()` matches nothing. Check the string before converting it: `z.coerce.number()` would also accept `" 12"`, `"012"`, `"1e3"` and `"0x10"`.
+
+```ts
+// src/params.ts (SvelteKit 3), with Zod
+import { defineParams } from '@sveltejs/kit/params';
+import { z } from 'zod';
+
+export const params = defineParams({
+	number: z.string().regex(/^(0|[1-9]\d*)$/).transform(Number)
+});
+```
+
 - Matchers return a value, or `undefined` for “no match”. They must be synchronous and they run on both server and client. A failing matcher does not produce a 404 by itself: routing falls through to the next route, and to a 404 if nothing matches.
 - **Sorting:** more specific routes win (`/blog/new` beats `/blog/[slug]`), routes with matchers beat routes without, and rest/optional parameters come last.
 
@@ -108,8 +146,27 @@ export const params = defineParams({
 
 - Layouts nest by directory. `src/routes/+layout.svelte` wraps everything.
 - **Groups** `(app)` and `(marketing)` are directories in parentheses: they share a layout without appearing in the URL.
-- `+page@.svelte` or `+page@(app).svelte` “breaks out” to the root or a named ancestor layout.
+- `+page@.svelte` or `+page@(app).svelte` “breaks out” to the root or a named ancestor layout (see below).
 - Layout `load` is **not** an authorisation mechanism: page loads run in parallel with it (Day 5 and Day 7).
+
+**Breaking out of layouts.** A page normally gets every layout above it in the tree. An `@` in the file name chooses a different ancestor layout instead. Everything after the `@` names a directory on the path, and the page uses that directory’s layout and the layouts above it, skipping the ones in between. An empty name (`+page@.svelte`) means the root.
+
+```text
+src/routes/
+  +layout.svelte              # root: <html> shell, top navigation
+  (app)/
+    +layout.svelte            # sidebar
+    reports/
+      +layout.svelte          # report tabs
+      [id]/
+        +page.svelte          # root → (app) → reports → page
+        print/
+          +page@.svelte       # root → page
+```
+
+The print view of a report has no sidebar or tabs, but it still gets the root layout, which nothing can skip. Other names stop at other ancestors: `+page@(app).svelte` keeps the root and the sidebar, and `+page@reports.svelte` keeps all three. That last form only matters when a directory between `reports` and the page, such as `[id]`, has its own layout. The skipped layouts are not part of the page any more: their `load` functions do not run, and `await parent()` does not see their data.
+
+The same suffix works on layouts. A `+layout@.svelte` resets its whole subtree to the root, so you need not rename every page in it. If many pages need a different shell, a group is usually clearer than `@`: put them in `(print)/` with its own layout, outside `(app)/`.
 
 ### `+server.ts`
 
@@ -127,6 +184,55 @@ export const POST: RequestHandler = async ({ request }) => {
 
 - Return a standard `Response`. In SvelteKit 3 the `json()`/`text()` helpers are deprecated in favour of `Response.json()` and `new Response()`.
 - A `+server.ts` and `+page.svelte` can live in the same directory. `GET`/`POST`/`HEAD` go to the page when the client’s `Accept` header prefers HTML; `PUT`/`PATCH`/`DELETE` always go to the endpoint.
+
+### `+page.server.ts` versus `+server.ts`
+
+Both files run only on the server, but they do different jobs. `+page.server.ts` is the server half of a page. `+server.ts` is an HTTP endpoint with no page.
+
+`+page.server.ts` sits next to a `+page.svelte`. It exports `load`, whose return value becomes the page’s `data` prop, and `actions`, which handle `<form method="POST">` submissions and send their result back as the `form` prop. It never builds a `Response` itself. SvelteKit renders the page around the data on the first request and sends the data as `__data.json` on later navigations, so what you return must be serializable with `devalue`.
+
+```ts
+// src/routes/posts/[id]/+page.server.ts
+import type { PageServerLoad, Actions } from './$types';
+
+export const load: PageServerLoad = async ({ params }) => {
+	return { post: await db.getPost(params.id) }; // the page reads data.post
+};
+
+export const actions = {
+	like: async ({ params }) => {
+		await db.like(params.id);
+		return { liked: true }; // the page reads form.liked
+	}
+} satisfies Actions;
+```
+
+`+server.ts` exports one function per HTTP method and returns a `Response`. You choose the status, the headers and the body: JSON, a file, a stream, a redirect. Nothing is rendered. Clients call it with `fetch`: your own code, a mobile app, a webhook, `curl`.
+
+```ts
+// src/routes/api/posts/[id]/+server.ts
+import type { RequestHandler } from './$types';
+
+export const GET: RequestHandler = async ({ params }) => {
+	return Response.json(await db.getPost(params.id));
+};
+
+export const DELETE: RequestHandler = async ({ params }) => {
+	await db.deletePost(params.id);
+	return new Response(null, { status: 204 });
+};
+```
+
+| | `+page.server.ts` | `+server.ts` |
+|---|---|---|
+| Belongs to | A page (`+page.svelte`) | No page: it is the route |
+| Exports | `load`, `actions`, page options | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `HEAD`, `fallback` |
+| Returns | Plain, serializable data | A `Response` |
+| Used by | The page, as the `data` and `form` props | Anyone who calls it with `fetch` |
+| Response format | SvelteKit’s: HTML or `__data.json` | Yours |
+| Works without JavaScript | Yes: forms post natively | Only if the client calls it |
+
+Use `+page.server.ts` for the data of a page you render and for the forms on it. Use `+server.ts` for an API other clients call, webhooks, file downloads, feeds, and any response that is not a page. Do not call your own `+server.ts` from a `load`: that adds a request where a function call would do. Put shared logic in `#lib/server/` and import it in both.
 
 ### Links and navigation
 

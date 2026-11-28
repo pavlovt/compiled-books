@@ -188,6 +188,33 @@ An exported snippet can use only its arguments, module-level declarations and ot
 
   Type `Alice` and `username` holds `alice`; the input shows `alice` too, because it reads its value back through the getter. The same shape covers validation (refuse or clamp the value in the setter), formatting and unit conversion (store metres, show centimetres). Before function bindings you bound to a second variable and copied it into the real one with an `$effect`. That runs a step late, can loop, and writing state from an effect is an anti-pattern.
 
+  **When to reach for it.** If the raw value is what you want, `bind:value={username}` is the right choice. A function binding is for when the stored value and the shown value differ, or when the value does not sit in a plain variable. Write the two directions by hand with `value` and `oninput` and you lose everything `bind:` does for you: `checked` and `bind:group` for checkboxes and radios, number conversion, binding to component props. The function binding keeps all of that and changes only the read and the write.
+
+  ```html
+  <script>
+  	let qty = $state(1);
+  	let cents = $state(1999);
+  </script>
+
+  <!-- clamp a number while it is typed -->
+  <input type="number" bind:value={
+  	() => qty,
+  	(v) => (qty = Math.min(Math.max(v ?? 1, 1), 99))
+  } />
+
+  <!-- store cents, show dollars -->
+  <input type="number" step="0.01" bind:value={
+  	() => cents / 100,
+  	(v) => (cents = Math.round((v ?? 0) * 100))
+  } />
+  ```
+
+  - **Store something other than what was typed:** lowercase, trim, clamp to a range.
+  - **Convert between what is shown and what is stored:** dollars shown and cents stored, or a `"2026-11-24"` string shown and a `Date` stored.
+  - **Bind to something that is not a plain variable:** a field behind a class getter, an entry in a `Map`. The getter and setter read and write it however it is stored.
+  - **Leave a prop to its owner.** A child can bind its input to a prop it does not own and send each change up through a callback, so the parent decides what is stored: `bind:value={() => value, (v) => onchange(v)}`.
+  - **Run something on each change**, such as saving a draft, in the setter instead of a separate `$effect`.
+
 - **Runes mode and each blocks.** Svelte 5 compiles each component in one of two modes. **Runes mode** is on as soon as the component uses any rune (`$state`, `$props`, `$derived`, ...) or sets `<svelte:options runes />`; this is the Svelte 5 way, and everything in this course uses it. Otherwise the component is in **legacy mode** and follows the Svelte 4 rules (`let` is reactive by itself, `$:` statements, `export let` props). The mode is chosen per component, so old and new components can live in one app.
 
   One difference matters for bindings. In an each block, `todo` is just a local name for the current item. Legacy mode quietly rewrote `todo = …` into `todos[i] = …`; runes mode dropped that hidden rewrite, so **assigning or binding to the each variable itself is a compile error**. Bind to a property of the item, or go through the array and index:

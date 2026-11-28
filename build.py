@@ -162,6 +162,7 @@ def build(book):
     cmd = ["pandoc", "-f", "markdown-smart", "-t", "epub3",
            "--metadata-file", os.path.join(folder, "meta.yaml"),
            "--css", os.path.join(ROOT, "style.css"),
+           "--lua-filter", os.path.join(ROOT, "svelte-as-vue.lua"),
            "--toc", "--toc-depth=2", split_flag()]
     cover = os.path.join(folder, "cover.png")
     if os.path.exists(cover):
