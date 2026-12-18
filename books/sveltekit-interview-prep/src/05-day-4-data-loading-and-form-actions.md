@@ -72,6 +72,75 @@ With the global `fetch`, steps 1 and 4 still work, but step 3 becomes a second, 
 
 The other two benefits apply to your own origin. A relative URL such as `fetch('/robots.txt')` works during SSR, and the request carries the visitor’s cookies. For your own data, though, do not `fetch` your own `+server.ts` from a load (Day 3): use a server load that imports the function from `#lib/server/` directly.
 
+### Do not fetch your own endpoint
+
+Say the posts live in a database and you also expose them at `/api/posts` for a mobile app. The tempting page load calls that endpoint:
+
+```ts
+// src/routes/posts/+page.ts (avoid)
+export const load: PageLoad = async ({ fetch }) => {
+	const res = await fetch('/api/posts');
+	return { posts: await res.json() };
+};
+```
+
+That works, but every step is a detour. On the server, SvelteKit dispatches the request in-process, so it runs `handle` again, the endpoint turns the rows into JSON, and the load parses the JSON back. On client navigation it is a real HTTP request from the browser. Along the way you lose the types (`res.json()` is `any`), Dates become strings, and you need a second place that checks who may read the data.
+
+Put the logic in one function and call it:
+
+```ts
+// src/lib/server/posts.ts
+export async function listPosts(userId: string) {
+	return db.post.findMany({ where: { authorId: userId } });
+}
+```
+
+```ts
+// src/routes/posts/+page.server.ts
+import { listPosts } from '#lib/server/posts.js';
+
+export const load: PageServerLoad = async ({ locals }) => {
+	return { posts: await listPosts(locals.user.id) };
+};
+```
+
+```ts
+// src/routes/api/posts/+server.ts, for the mobile app
+import { json } from '@sveltejs/kit';
+import { listPosts } from '#lib/server/posts.js';
+
+export const GET: RequestHandler = async ({ locals }) => {
+	return json(await listPosts(locals.user.id));
+};
+```
+
+The page gets typed data with one function call, the endpoint stays for other clients, and both share the same code. The `#lib/server/` path also guarantees the database code can never be imported into the browser bundle. Fetching from a load is right for *someone else’s* API, like the weather example above.
+
+### Why `+page.ts` cannot import `#lib/server/`
+
+The same `import { listPosts } from '#lib/server/posts.js'` that works in `+page.server.ts` fails the build in `+page.ts`. The import syntax is the same in both files. What differs is where the code runs.
+
+A universal load also runs in the browser, so everything it imports goes into the client bundle. That would include everything `posts.ts` imports: the database client, connection strings, secrets. Much of it could not run in a browser anyway (`node:fs`, `pg`, `better-sqlite3`).
+
+SvelteKit therefore treats some modules as **server-only**:
+
+- anything inside `src/lib/server/`, however you import it (`$lib/server/`, `#lib/server/` or a relative path), because the check uses the resolved file path;
+- any file named `*.server.ts` or `*.server.js`;
+- `$env/static/private` and `$env/dynamic/private`;
+- `$app/server`.
+
+While it builds, SvelteKit follows the import graph from every file that can reach the browser: universal loads, `.svelte` components and whatever they import. If it reaches a server-only module, the build stops with an error like this:
+
+```
+Cannot import $lib/server/posts.js into code that runs in the browser
+```
+
+Indirect imports count too. If `+page.ts` imports `utils.ts` and `utils.ts` imports `#lib/server/posts.js`, the build fails the same way.
+
+The example has a second reason it must be a server load: `locals`. The `handle` hook in `hooks.server.ts` fills `locals`, for example with the user from the session cookie. That hook never runs in the browser, so a universal load has no `locals` at all.
+
+The rule of thumb for an interview: **`+page.server.ts` for anything private** (database, secrets, `locals`, cookies); **`+page.ts` for code that is safe to run anywhere** (public APIs through the event’s `fetch`, or returning values that cannot be serialised, such as components).
+
 ### Parallelism and waterfalls
 
 - All `load` functions for a route **start in parallel**. `await parent()` makes one wait for its parent: start independent work *before* awaiting `parent()`.
@@ -101,6 +170,47 @@ SvelteKit tracks what each `load` **reads**:
 Loads whose inputs did not change are skipped. A re-run updates the component’s `data` prop; it does not recreate the component.
 
 Server loads never register fetched URLs as dependencies (the dependency list is sent to the browser), so use `depends('app:id')` identifiers there.
+
+### `depends`, `invalidate` and `refreshAll` in practice
+
+SvelteKit re-runs loads on its own when params or the URL change. Sometimes the data changes while the URL stays the same: the user adds an item to the cart from a button, and the cart badge in the layout must update. These three functions, all for that case, work as a pair of label and trigger plus a big hammer.
+
+In one sentence: `depends` tags a load with a label, and `invalidate(label)` re-runs every load on the current page that has that tag.
+
+**`depends('app:cart')`** is called inside a `load`. It attaches a label to that load: “I depend on the cart.” It does nothing else and returns nothing. The label is any string of the form `name:something` (`app:cart`, `data:posts:42`); a bare `cart` is not valid, because SvelteKit treats the label as a URL.
+
+```ts
+// src/routes/+layout.server.ts
+export const load: LayoutServerLoad = async ({ depends, locals }) => {
+	depends('app:cart');
+	return { cart: await getCart(locals.user?.id) };
+};
+```
+
+**`invalidate('app:cart')`** is called in the browser, from `$app/navigation`. It says: “the cart has changed.” SvelteKit re-runs every load of the current page that declared that label, and only those. Every other load keeps its data. It returns a promise that resolves once the page shows the new data.
+
+```html
+<script lang="ts">
+	import { invalidate } from '$app/navigation';
+
+	async function addToCart(id: string) {
+		await fetch('/api/cart', { method: 'POST', body: JSON.stringify({ id }) });
+		await invalidate('app:cart'); // only the layout load above runs again
+	}
+</script>
+```
+
+For a universal load you can also pass the URL it fetched, `invalidate('https://api.example.com/cart')`, since the event’s `fetch` records URLs as labels. The URL must match exactly, query string included. Server loads have only the labels you give them with `depends`.
+
+**`refreshAll()`**, also from `$app/navigation`, ignores labels and re-runs every load of the current page, plus every remote query (Day 7). Use it for a “refresh” button, or after a change whose effects you cannot list. It is what `use:enhance` calls after a successful action. Clicking a link to the page you are already on does the same. `invalidateAll()` is the SvelteKit 2 name; it is deprecated, and unlike `refreshAll()` it resets `page.state`.
+
+| | Re-runs | Typical use |
+|---|---|---|
+| `invalidate('app:cart')` | Loads that called `depends('app:cart')` | One known piece of data changed |
+| `invalidate(url)` | Universal loads that fetched that exact URL | Data from an external API changed |
+| `refreshAll()` | All loads of the page and all remote queries | “Refresh”, or after a form action |
+
+In all three cases the component is not recreated. Its `data` prop is replaced, so anything you derived with `$derived` updates and anything you copied into `$state` does not.
 
 ### Streaming
 
@@ -159,6 +269,80 @@ export const actions = {
 - SvelteKit 3: enhanced failures return the real HTTP status (400, 422…), and an enhanced form that posts to **another** page now navigates there (use `update({ navigate: false })` for widget-style posts).
 - GET forms (`<form method="GET">`) are navigations, not actions. Use them for search and filters; the query ends up in the URL.
 - CSRF: SvelteKit rejects cross-origin form POSTs in production by checking the `Origin` header.
+
+### What `<form method="POST" use:enhance>` does
+
+Take the line apart:
+
+- `<form>` with no `action` attribute posts to the URL of the current page. On a page with a `default` action, that is the action that runs. With named actions you add `action="?/create"`.
+- `method="POST"` is required. Actions only answer POST. A form without it is a GET form, which is a navigation (it puts the fields in the query string) and runs no action.
+- `use:enhance` applies the `enhance` function from `$app/forms` to the form element when it mounts. `use:` is the old Svelte action syntax (Day 2); SvelteKit still uses it here.
+
+Without `use:enhance`, the form still works. The browser posts the fields, the server runs the action and the loads, and sends back a whole new HTML page. The page reloads: scroll position, focus and any state in your components are lost.
+
+With `use:enhance`, the same submission goes through JavaScript:
+
+1. It stops the browser’s own submit and sends the same fields with `fetch`, so there is no reload.
+2. The server runs the action and answers with a small JSON result instead of a page.
+3. On success it sets the `form` prop, resets the form fields and calls `refreshAll()`, so the loads run again and lists on the page update.
+4. On `fail(...)` it sets `form` and keeps the fields, so the user sees the error and their input.
+5. On `redirect(...)` it navigates with `goto`. On `error(...)` it renders the nearest `+error.svelte`.
+
+To change that, pass a function. It runs when the form is submitted, and the function it returns runs when the result arrives:
+
+```html
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	let { form } = $props();
+	let saving = $state(false);
+</script>
+
+<form
+	method="POST"
+	use:enhance={() => {
+		saving = true; // runs on submit
+		return async ({ update }) => {
+			await update({ reset: false }); // default handling, but keep the inputs
+			saving = false;
+		};
+	}}
+>
+	<input name="name" />
+	<button disabled={saving}>{saving ? 'Saving…' : 'Sign'}</button>
+</form>
+```
+
+If your returned function does not call `update()`, none of the default behaviour in steps 3 to 5 happens. The same component works both ways: with JavaScript off the form reloads the page, with it on the form updates in place. That is what progressive enhancement means.
+
+### `fail(400)` versus `error(500)`
+
+Both carry an HTTP status, but they lead to different screens.
+
+`fail(400, { ... })` is **returned** from an action. It means “the input was wrong, let the user fix it.” The page renders again as normal, and the object you passed becomes the `form` prop. Use it for validation: an empty field, a duplicate e-mail, a wrong password. The status is usually 400 (bad request) or 422 (input that could not be processed). `fail` exists only in actions; a `load` has no form to show errors in.
+
+`error(500, 'message')` is **thrown**, from a load or an action. It means “this page cannot be shown.” SvelteKit stops, drops the page and renders the nearest `+error.svelte` with `page.status` and `page.error.message`. Use it when there is nothing for the user to correct: the post does not exist (404), they may not see it (403), a service the page needs is down (503 or 500).
+
+```ts
+export const actions = {
+	default: async ({ request, locals }) => {
+		if (!locals.user) error(401, 'Sign in first'); // nothing to fix in the form
+		const name = String((await request.formData()).get('name') ?? '');
+		if (!name.trim()) return fail(400, { name, errors: { name: 'Name is required' } }); // fixable
+		await save(name);
+		return { success: true };
+	}
+} satisfies Actions;
+```
+
+| | `fail(400, data)` | `error(500, message)` |
+|---|---|---|
+| How | `return` it | Call it; it throws |
+| Where | Form actions only | Loads, actions, endpoints, hooks |
+| User sees | The same page with the form and the error message | `+error.svelte` instead of the page |
+| Data | Your object, as the `form` prop | `{ message }` (shape of `App.Error`), as `page.error` |
+| With `use:enhance` | `result.type === 'failure'`; inputs kept | `result.type === 'error'`; error page shown |
+
+You rarely write `error(500)` yourself. A bug that throws an ordinary exception also ends up as a 500, but the user sees only “Internal Error” and the details go to `handleError` (Day 5). Calling `error(...)` is for errors you expect, with a message that is safe to show.
 
 ## Hands-on (40 min)
 

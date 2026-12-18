@@ -57,6 +57,45 @@ export const handle = sequence(auth, headers);
 - Shape your errors with `App.Error` in `app.d.ts` (for example add `errorId`).
 - Inside a component, `<svelte:boundary>` with a `failed` snippet catches rendering errors for a region.
 
+#### `<svelte:boundary>`: an error boundary for part of a page
+
+```html
+<!-- Profile.svelte: throws when user is null -->
+<script>
+  let { user } = $props();
+</script>
+
+<h2>{user.name.toUpperCase()}</h2>
+```
+
+```html
+<!-- +page.svelte -->
+<script>
+  import Profile from './Profile.svelte';
+
+  let user = $state({ name: 'Ada' });
+</script>
+
+<button onclick={() => (user = null)}>Break it</button>
+
+<svelte:boundary onerror={(error) => console.error(error)}>
+  <Profile {user} />
+
+  {#snippet failed(error, reset)}
+    <p>Could not show the profile: {error.message}</p>
+    <button onclick={() => { user = { name: 'Ada' }; reset(); }}>Try again</button>
+  {/snippet}
+</svelte:boundary>
+
+<p>This keeps working whatever happens above.</p>
+```
+
+- When **Break it** is clicked, `Profile` throws while rendering. The boundary replaces its content with the `failed` snippet, and the rest of the page keeps working.
+- `failed(error, reset)` is the fallback. `reset()` renders the children again, so fix the cause first or the boundary will just fail again.
+- `onerror(error, reset)` is for side effects such as reporting the error to a service.
+- It catches errors thrown during rendering and in `$effect`/`$derived` inside the boundary. It does **not** catch errors in event handlers, `setTimeout` or promise callbacks (use `try/catch` there), or errors in the component that contains the tag.
+- `+error.svelte` vs `<svelte:boundary>`: the first is route-level and handles `load` and page errors. The second is component-level and protects one widget. It never sees `load` errors.
+
 ### Page options: rendering per route
 
 Export these from `+page.ts`/`+layout.ts` (or the `.server` versions). They inherit down the tree; the nearest definition wins.
@@ -71,7 +110,75 @@ Export these from `+page.ts`/`+layout.ts` (or the `.server` versions). They inhe
 - **SPA mode:** `ssr = false` in the root layout, plus `adapter-static` with a `fallback` page.
 - **Static site:** `adapter-static` and `prerender = true` in the root layout.
 - The senior answer: decide per route. Prerender marketing pages, SSR the dashboard, SPA only what must be.
-- Browser-only code at module level (`window.x` at the top of a module) breaks SSR. Move it to `onMount`/`$effect`, or guard with `browser` from `$app/env`.
+
+### Browser-only code and SSR
+
+With SSR on, every page is first rendered in Node. Node has no `window`, `document`, `localStorage` or `navigator`. Reading one of them throws `ReferenceError: window is not defined`, and the request fails with a 500.
+
+Two places run on the server without you asking:
+
+- **The top level of a module.** It runs once, when the module is first imported. On the server that happens as soon as any page that imports it (directly or through other modules) is rendered.
+- **The top level of a component's `<script>`.** It runs on every server render of that component.
+
+```ts
+// src/lib/theme.svelte.ts
+const saved = localStorage.getItem('theme'); // ✗ runs on import, on the server too
+export const theme = $state({ value: saved ?? 'light' });
+```
+
+The error is loud: the terminal running the server prints the `ReferenceError` with its stack trace, and the browser gets your error page with status 500. If the page is prerendered, `vite build` fails. What hides it is client-side navigation: reach the page by clicking a link from another page and its modules load in the browser, where `localStorage` exists, so it works. Reload the page and the crash is back. TypeScript does not warn either, because the DOM types are always loaded. There are three fixes.
+
+**1. Move the code into `onMount` or `$effect`.** Neither runs during SSR. They run in the browser after the component is in the DOM. This is the default choice, because the server and the first client render show the same markup, and the browser value takes over a moment later.
+
+```svelte
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { theme } from '$lib/theme.svelte';
+
+  onMount(() => {
+    theme.value = localStorage.getItem('theme') ?? 'light';
+  });
+</script>
+```
+
+Event handlers and attachments are browser-only too, so code in them is safe.
+
+**2. Guard it with `browser`** from `$app/env` (`$app/environment` in SvelteKit 2). It is `true` in the browser and `false` on the server. It is a build-time constant, so the dead branch is removed from each bundle.
+
+```ts
+import { browser } from '$app/env';
+
+const saved = browser ? localStorage.getItem('theme') : null;
+export const theme = $state({ value: saved ?? 'light' });
+```
+
+Use the guard for code that does not decide what is rendered: logging, analytics, a module-level singleton that only the browser writes. If the value changes the markup, the guard gives you a hydration mismatch: the server renders `light`, the browser's first render produces `dark`, and Svelte warns and patches the DOM, which the user sees as a flash. For those values use fix 1, or read them on the server from a cookie so both sides agree.
+
+**3. Import the library dynamically.** Some packages (map, chart and editor libraries) touch `window` when they are imported, so even importing them at the top of a file breaks SSR. Load them inside `onMount`:
+
+```svelte
+<script lang="ts">
+  import { onMount } from 'svelte';
+
+  let el: HTMLDivElement;
+
+  onMount(() => {
+    let map: import('leaflet').Map | undefined;
+
+    import('leaflet').then((L) => {
+      map = L.map(el).setView([42.7, 23.3], 12);
+    });
+
+    return () => map?.remove();
+  });
+</script>
+
+<div bind:this={el} class="map"></div>
+```
+
+The callback stays synchronous on purpose: an `async` function returns a promise, and Svelte ignores a promise as a cleanup, so the map would never be removed. The `import('leaflet').Map` in the type annotation is a type only; it is erased at build time and loads nothing. The dynamic import also splits the library into its own chunk, which only loads on pages that need it.
+
+`ssr = false` on the route also removes the error, but turns the page into an SPA shell to hide a bug in one module. Fix the module instead.
 
 ### State: the shared-server trap
 
