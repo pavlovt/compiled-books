@@ -280,14 +280,18 @@ print(len(X_train), len(X_test))
 print(round(model.score(X_test, y_test), 3))
 names = model["prepare"].get_feature_names_out()
 print(len(names))
-print(names[:5])
+print(*names[:5], sep="\n")
 ```
 
 ```text
 668 223
 0.789
 12
-['num__age' 'num__fare' 'num__sibsp' 'num__parch' 'cat__sex_female']
+num__age
+num__fare
+num__sibsp
+num__parch
+cat__sex_female
 ```
 
 The data are the passengers of the Titanic, with missing ages and ports. Note that the raw DataFrame goes in, gaps and text included. Steps are addressed by name, as in `model["prepare"]`.
