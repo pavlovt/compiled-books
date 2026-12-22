@@ -385,7 +385,15 @@ with psycopg.connect(URL, autocommit=True) as db:
         print(row)
 ```
 
-This listing needs a running database and was checked for syntax only. `<=>` is cosine distance, so smaller is closer. The column size must equal the model's dimension, and changing the model means computing every vector again.
+One run printed this; the last digits can differ:
+
+```text
+('returns', 0.5569663179824835)
+('sale', 0.6697311898985858)
+('warranty', 0.8026134908978191)
+```
+
+This listing needs the database from the `docker run` command above. `<=>` is cosine distance, so smaller is closer. The column size must equal the model's dimension, and changing the model means computing every vector again.
 
 For large tables add an index: `CREATE INDEX ON chunk USING hnsw (embedding vector_cosine_ops)`. It is **approximate**: far faster, and it can miss a true neighbour. A `WHERE` clause on permissions belongs in the same query, so a user can never retrieve what they may not read. Postgres full-text search can provide the keyword half of a hybrid query.
 
