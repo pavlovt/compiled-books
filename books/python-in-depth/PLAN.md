@@ -243,4 +243,4 @@ Three projects, each built step by step with complete code and its own pytest su
 
 ## Book 2 (later): *Python for AI and ML in Depth*
 
-The outline agreed so far: data foundations (NumPy, pandas, visualisation, just enough math, data cleaning), classical ML with scikit-learn, deep learning with PyTorch and Hugging Face, then LLM apps and agents with the Claude API (structured output, tool use, RAG, agents, evals, serving with FastAPI from this book). It will get its own plan once Book 1 is under way.
+The outline agreed so far: data foundations (NumPy, pandas, visualisation, just enough math, data cleaning), classical ML with scikit-learn, deep learning with PyTorch and Hugging Face, then LLM apps and agents with the Claude API (structured output, tool use, RAG, agents, evals, serving with FastAPI from this book). Its plan is in `books/python-ai-ml-in-depth/PLAN.md`.
