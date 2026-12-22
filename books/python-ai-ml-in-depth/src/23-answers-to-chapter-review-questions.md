@@ -153,3 +153,140 @@
 23. 0; it grows without limit.
 24. It changes only when a prediction crosses the threshold, so its gradient gives no direction.
 25. Positive numbers that add to 1. Adding 5 to every logit changes nothing.
+
+## Chapter 6
+
+1. `fit` learns from data, `transform` returns changed features, `predict` returns answers.
+2. It was learned by `fit`.
+3. It raises `NotFittedError`.
+4. Two-dimensional, `(samples, 1)`.
+5. Training fits parameters, validation chooses models and settings, test gives the final estimate.
+6. The winner was chosen partly for its luck on those rows.
+7. 60%.
+8. By group when several rows belong to one entity; by time when predicting the future.
+9. The most common class (or according to its `strategy`), ignoring the features.
+10. Linear models, k-NN, SVMs and networks care; trees do not.
+11. Appends columns marking which values were missing.
+12. New categories appear in production and would otherwise raise an error.
+13. When the categories have no order and the model is linear.
+14. It drops them, unless `remainder="passthrough"`.
+15. It applies the statistics learned in training, such as the training median.
+16. Features were selected using all the labels, including those later used for testing.
+17. A feature recorded after the outcome; duplicates on both sides (also ids that encode the label).
+18. No better than predicting the mean. Yes, it can be negative.
+19. It is in the units of the target.
+20. Loading it can execute arbitrary code.
+21. The library versions and how it was trained.
+22. It refuses to build types you have not marked as trusted.
+23. It refits the scaler on test data; use `transform`.
+24. Keeps class proportions equal in each part.
+25. The names of the output columns, prefixed with the transformer names.
+26. Leakage, or a bug.
+
+## Chapter 7
+
+1. Classification predicts a category, regression a number.
+2. The change in the prediction per unit of that feature, with the others fixed.
+3. By adding transformed features such as squares.
+4. It maps any number to between 0 and 1; at 0 it gives 0.5.
+5. A straight line (a hyperplane).
+6. L1 can set weights to exactly zero; L2 only shrinks them.
+7. Strong regularisation.
+8. It memorises the training data; it always predicts the overall majority.
+9. In many dimensions all points are far apart, so "nearest" means little.
+10. Curved boundaries.
+11. They only compare one feature with a threshold.
+12. It keeps splitting until it isolates individual rows, noise included.
+13. Random resamples of rows and random subsets of features at each split.
+14. No; they only cost more time.
+15. Boosting builds trees in sequence to fix errors; bagging trains them independently and averages.
+16. A smaller step needs more steps to reach the same fit.
+17. Stopping when the score on held-back data no longer improves.
+18. Each split learns a direction for missing values.
+19. So that coefficients are in comparable units.
+20. They are computed on training data and favour features with many distinct values.
+21. Shuffle one column of held-out data and measure the drop in score.
+22. No. It averages training targets.
+23. A linear model or a small tree.
+24. It describes what the model relies on, not what causes the outcome.
+
+## Chapter 8
+
+1. If positives are rare, always saying "no" is highly accurate and useless.
+2. The false negative.
+3. Precision: the share of flagged cases that are right. Recall: the share of real positives found.
+4. Precision 0.8, recall 0.4.
+5. So that it is low when either one is low.
+6. Macro weighs each class equally; weighted weighs by class size.
+7. Recall rises (or stays); precision usually falls.
+8. Validation data, or by cross-validation on training data.
+9. Above 2/100 = 0.02.
+10. Ranking no better than chance.
+11. It looks only at the quality of the flagged set, not at the many easy negatives.
+12. The share of positives.
+13. It makes errors on the rare class cost more; it distorts the probabilities.
+14. Among cases given probability p, about a fraction p are positive.
+15. The mean squared error of the predicted probabilities.
+16. Squaring gives the large error extra weight.
+17. Train k times, each time testing on the fold left out, and summarise the scores.
+18. Overfitting.
+19. It always trains on earlier data and tests on later data.
+20. It separates the step name from the parameter name.
+21. It tries more distinct values of the parameters that matter.
+22. It is the maximum of many noisy estimates.
+23. Better features or a more flexible model.
+24. So that the choice is not bent to favour a result.
+
+## Chapter 9
+
+1. The boundary becomes simple in the new feature.
+2. For example hour, weekday, month, weekend flag, days since another date.
+3. So that 23:00 and 00:00 are close.
+4. Treat each range with its own weight.
+5. A product of features.
+6. Thousands of columns, mostly zero, with few rows each.
+7. Replacing a category with the average target of its rows.
+8. A row's own target enters its feature; cross-fitting encodes each training row from other rows.
+9. Only store the settings.
+10. `self`, so that calls can be chained and the pipeline can use it.
+11. Word order (and meaning).
+12. Each document uses only a few words of the vocabulary.
+13. Gives rare words more weight than common ones.
+14. They reveal the author and site, which is not what should be learned.
+15. Pairs of adjacent words.
+16. They are separate columns with no connection.
+17. It lets the model train on the future.
+18. The value of the same weekday last week.
+19. So that the window contains only past values.
+20. They cannot predict beyond the range seen, so they lag behind.
+21. Features may only use data at least 30 days old, or predictions are fed back.
+22. A feature computed differently in training and in production.
+23. Inside the pipeline.
+24. Ignores words that occur in fewer than two documents.
+
+## Chapter 10
+
+1. Assign points to the nearest centre; move centres to the mean of their points.
+2. One random start can end in a poor solution.
+3. It uses distance, which the largest unit would dominate.
+4. It always falls as `k` grows.
+5. Tight clusters that are well separated.
+6. Noise: not part of any cluster.
+7. DBSCAN, because it follows dense regions; k-means makes round groups.
+8. The direction of greatest variance.
+9. Keeps enough components for 95% of the variance.
+10. A low-variance direction can carry the signal.
+11. The method preserves neighbourhoods, not global distances.
+12. It is isolated by few random splits.
+13. Where the threshold falls, not the ranking.
+14. So it happens once per process.
+15. It runs in a thread pool and does not block the event loop.
+16. One batched prediction is much cheaper than many single ones.
+17. Silently ignoring unknown or misspelled fields.
+18. To trace which model produced a result.
+19. Each worker holds its own copy.
+20. Data drift is a change in inputs; concept drift in the input-target relationship.
+21. Labels arrive late, and input changes are an early warning.
+22. With many samples, tiny differences become detectable.
+23. Evaluate on fixed and recent data, compare with the current model, keep a rollback.
+24. A model that blocks transactions never learns whether they were fraud.
