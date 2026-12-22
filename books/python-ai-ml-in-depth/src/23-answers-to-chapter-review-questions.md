@@ -467,3 +467,31 @@
 23. Adaptive thinking and effort already do it.
 24. One change at a time, in the repository, measured on an eval.
 25. Read or change anything the database user can reach.
+
+## Chapter 18
+
+1. The model does not know your private or recent documents.
+2. When they fit in the context cheaply enough, especially if cached.
+3. Indexing ahead of time, and answering per question.
+4. Too large: one vector covers many topics and you pay for noise. Too small: context is lost.
+5. So the chunk still says what it is about.
+6. So a fact on a boundary is not cut in half.
+7. A local model such as one from sentence-transformers.
+8. It equals the cosine similarity.
+9. Exact strings: codes, names, rare terms.
+10. Term rarity, diminishing value of repeats, and document length.
+11. Their scales differ.
+12. Only the rank of each document in each list.
+13. It reads the query and passage together and scores the pair.
+14. It is much slower.
+15. The share of questions whose right chunk is in the top `k`.
+16. To know whether a bad answer is a search failure or a generation failure.
+17. Cosine distance.
+18. Compute every vector again.
+19. It is approximate and can miss a true neighbour.
+20. In the same database query as the search.
+21. A sentence placing the chunk in its document.
+22. The source, title and quoted text.
+23. Nearest neighbours always exist, relevant or not.
+24. By containing instructions that the model might follow.
+25. When questions need rephrasing or several searches.
