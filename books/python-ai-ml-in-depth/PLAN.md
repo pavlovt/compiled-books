@@ -2,7 +2,7 @@
 
 Subtitle: *Data, machine learning, deep learning and Claude-powered apps for JavaScript and TypeScript developers*
 
-Status: complete draft (December 2026): all chapters, answers, example projects and final tests. Part IV and Project 3 calls are checked against a local stand-in only; a run against the live API, and the pgvector and Managed Agents listings, are still to be verified. Examples use claude-opus-5-6 (re-checked 2026-12-22 in the model docs).
+Status: complete (December 2026). Part IV listings, the Agent SDK and Managed Agents examples and Project 3 were run once against the live API on 2026-12-22 (about $1, logged in the scratch folder). Still unverified: the two pgvector listings, which need a running Postgres. Examples use claude-opus-5-6.
 
 ## Decisions
 

@@ -27,7 +27,7 @@ The book goes in one direction. Part I is the data foundation: NumPy, pandas, pl
 
 **Hardware.** Training times, losses and accuracies were measured on a desktop with an NVIDIA RTX 3060 with 12 GB of memory, under Windows. They are approximate and yours will differ. You do not need a GPU for Parts I, II and IV. In Part III every example has a fallback for a CPU, with a smaller model or less data, so you can follow all of it, more slowly, on a laptop.
 
-**Cost.** Parts I to III use only free software and public datasets that the libraries download for you. Part IV calls the Claude API, which is paid. The examples are small, and running each of them once should cost a few dollars in total; that is an estimate, not a measurement. Chapter 16 shows how to count tokens before a call and read the cost after it. Check the current prices before you start.
+**Cost.** Parts I to III use only free software and public datasets that the libraries download for you. Part IV calls the Claude API, which is paid. The examples are small, and running every Part IV listing and the third project once cost about one dollar in December 2026. Chapter 16 shows how to count tokens before a call and read the cost after it. Check the current prices before you start.
 
 **How the book was checked.** Code examples were run on CPython 3.15, and the printed output was compared with what the chapter shows. Examples that use random numbers set a seed. Results from training and from a language model depend on hardware or chance, and the text marks them as approximate or as examples. Every "what does this print?" question uses deterministic code only.
 

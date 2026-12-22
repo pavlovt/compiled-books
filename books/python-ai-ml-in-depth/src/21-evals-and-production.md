@@ -118,6 +118,8 @@ def judge(
 print(judge("Returns: 30 days.", "Refund?", "Yes, 90 days."))
 ```
 
+One run returned `passed=False`, with the reason that the answer says 90 days where the policy says 30.
+
 Ask for the reason before the verdict, make each point a yes or no, not a score out of ten, and judge one thing at a time.
 
 **Check the judge.** Label 30 to 50 answers yourself, run the judge on them, and compare. Look separately at the two kinds of error: passing a bad answer and failing a good one. A judge that passes everything agrees with you 90% of the time if 90% of answers are good, and is worthless.
@@ -207,6 +209,15 @@ if __name__ == "__main__":
     for effort in ["low", "medium"]:
         print(effort, run(client, "claude-opus-5-6", effort))
 ```
+
+One run printed this; yours will differ:
+
+```text
+low 3/4 passed; failed: ['refund']
+medium 3/4 passed; failed: ['refund']
+```
+
+The failed answer was correct. It said "the 30-day return window", and the check wanted "30 days". Again the grader was wrong, not the model. Fix the check, for example by looking for "30".
 
 A case that errored counts as a failure, not as a case to drop. Keep every answer, not only the score, so you can read what changed.
 
@@ -330,6 +341,21 @@ with TestClient(app) as web:
     print(response.text)
     bad = web.post("/ask", json={"question": ""})
     print(bad.status_code)
+```
+
+One run printed this; yours will differ:
+
+```text
+200
+data: {"text": "Hi there"}
+
+data: {"text": "! Welcome. What can"}
+
+data: {"text": " I help you with today?"}
+
+data: {"done": "end_turn"}
+
+422
 ```
 
 Once streaming has started the status is already 200, so errors must travel inside the stream, and without internal details. In the browser, read the body with `fetch` and a stream reader; `EventSource` can only send `GET`. When the user closes the tab, the server cancels the generator, the stream closes and you stop paying for the rest.

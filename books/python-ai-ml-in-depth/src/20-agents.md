@@ -132,7 +132,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-`tools` limits what exists: here the agent can read and search, and nothing else. It works in the current folder with your user's rights, so give it only what the task needs. `max_turns` and `max_budget_usd` stop a run that goes on too long. This listing starts a real agent process and was checked for syntax only.
+`tools` limits what exists: here the agent can read and search, and nothing else. It starts in the current folder and has your user's rights, so give it only what the task needs. In the run for this book it also read a file in the parent folder: the working folder is a starting point, not a fence. `max_turns` and `max_budget_usd` stop a run that goes on too long. One run over a folder of this chapter's listings took 10 turns and reported a cost of $0.14.
 
 > **Coming from JS/TS.** The same SDK exists as `@anthropic-ai/claude-agent-sdk`. It is not the same thing as the Tool Runner, which only loops over functions you wrote.
 
@@ -200,7 +200,7 @@ with events.stream(session.id) as stream:
             break
 ```
 
-Create the agent and environment once and keep their IDs; do not make new ones on every request. The service is in beta, charges for session time on top of tokens, and keeps the session history until you delete it. This listing was checked for syntax only.
+Create the agent and environment once and keep their IDs; do not make new ones on every request. The service is in beta, charges for session time on top of tokens, and keeps the session history until you delete it. In one run the agent wrote the rows to a CSV file in its container, analysed them and returned a short report with a table.
 
 ## MCP: tools as a service
 

@@ -425,6 +425,8 @@ def situate(document: str, chunk: str) -> str:
 print(situate("# Limits\n...", "This was raised in March."))
 ```
 
+With this toy document, one run produced: "This chunk, from the "Limits" section, appears to say that a limit was increased in March, though the visible text doesn't specify which limit." The note is only as good as the document it is given.
+
 For a large collection, send these through the Batches API.
 
 ## Answering with citations
@@ -481,6 +483,8 @@ def answer(question: str) -> None:
 answer("Can I return a sale item?")
 answer("Do you sell gift cards?")
 ```
+
+In one run the first answer began "No." and cited `sale` for the rule and `returns` for the 30 days. The second was: "I don't know whether we sell gift cards, as the information I have doesn't mention them. Please contact support, who should be able to tell you." It cited nothing.
 
 The second question has no answer in the knowledge base. The retriever still returns three chunks, because nearest is not the same as relevant. The instruction to say "I do not know" is what stops an answer built from the wrong passage, and you should test that it works. A score threshold on the reranker can also refuse to call the model at all.
 

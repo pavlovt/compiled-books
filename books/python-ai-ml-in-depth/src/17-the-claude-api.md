@@ -4,7 +4,7 @@ Part III built models. Part IV uses one that someone else built. **Claude** is A
 
 The calls in Part IV cost money. Each listing here is small, but a loop that runs one of them ten thousand times is not.
 
-> **About the listings in Part IV.** Their code was run with `anthropic` 2.24.0 against a local stand-in for the API, which checks the program but not the answers. So Part IV does not print what Claude replied. Run a listing and you see real output, which differs from run to run.
+> **About the listings in Part IV.** They were run against the live API in December 2026 with `anthropic` 2.24.0. Where output is shown, it is what one run printed. Model output differs from run to run, so yours will not match word for word.
 
 ## Signing in
 
@@ -172,6 +172,15 @@ for effort in ["low", "high"]:
     print(effort, kinds, response.usage.output_tokens)
 ```
 
+One run printed this; yours will differ:
+
+```text
+low ['text'] 183
+high ['text'] 206
+```
+
+Neither reply holds a thinking block: the question was easy enough to answer directly, and higher effort only made the answer a little longer. A harder question returns `thinking` blocks before the text.
+
 Facts that catch people:
 
 - The default effort on Opus 5.6 is `medium`.
@@ -333,6 +342,13 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+One run printed this; yours will differ:
+
+```text
+It crashes on save -> Bug
+Please add dark mode -> Feature
+```
+
 The semaphore keeps you under the **rate limit**, which counts requests and tokens per minute for your organisation. Firing a thousand requests at once earns a thousand 429 errors.
 
 ## Tokens and cost
@@ -352,6 +368,12 @@ count = client.messages.count_tokens(
     ],
 )
 print(count.input_tokens)
+```
+
+One run printed this; yours will differ:
+
+```text
+28
 ```
 
 Do not use another vendor's tokenizer to estimate; the counts differ. Every response reports what it used in `usage`. Turn that into money and keep a log:
@@ -412,7 +434,14 @@ for question in ["Summarise the rules.", "How many?"]:
           u.cache_read_input_tokens, u.input_tokens)
 ```
 
-Run it: the first request writes the cache and the second reads it. The cache matches a **prefix**, byte for byte, in the order tools, system, messages. Change one character early and everything after it is new. A date or a request ID in the system prompt is the classic reason for a cache that never hits, so put changing text last. The entry lives five minutes, renewed on each use; `"ttl": "1h"` buys an hour at a higher write price. A prefix below the model's minimum length is silently not cached.
+One run printed this; yours will differ:
+
+```text
+4802 0 14
+0 4802 9
+```
+
+The first request writes 4,802 tokens to the cache and the second reads them. The cache matches a **prefix**, byte for byte, in the order tools, system, messages. Change one character early and everything after it is new. A date or a request ID in the system prompt is the classic reason for a cache that never hits, so put changing text last. The entry lives five minutes, renewed on each use; `"ttl": "1h"` buys an hour at a higher write price. A prefix below the model's minimum length is silently not cached.
 
 In a chat, `cache_control={"type": "ephemeral"}` as a top-level argument caches up to the last block, so each turn reuses the previous one.
 
@@ -461,6 +490,13 @@ for item in client.messages.batches.results(batch.id):
         print(item.custom_id, words)
     else:
         print(item.custom_id, item.result.type)
+```
+
+One run printed this; yours will differ:
+
+```text
+r1 ['Positive.']
+r2 ['Negative.']
 ```
 
 Results come back in any order, so match them by `custom_id`.
@@ -596,6 +632,15 @@ for block in response.content:
         print(block.text)
         for c in block.citations or []:
             print("  from:", repr(c.cited_text))
+```
+
+One run printed this, in part:
+
+```text
+Refunds are accepted within 30 days.
+  from: 'Refunds are accepted within 30 days. '
+Sale items are final
+  from: 'Sale items are final. '
 ```
 
 The quoted text comes from your document, not from the model's memory, so a citation cannot be invented. It can still be irrelevant to the claim it sits under, and that needs an eval. Citations cannot be combined with structured outputs.

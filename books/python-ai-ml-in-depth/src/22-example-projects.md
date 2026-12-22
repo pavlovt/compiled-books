@@ -935,7 +935,7 @@ It answers questions about the Markdown source of *Python 3.15 in Depth*: hybrid
 
 Dependencies: `anthropic "mcp" numpy sentence-transformers "fastapi[standard]" pytest`, and `psycopg[binary] pgvector` for Postgres.
 
-The code calls the paid API when it answers. The tests and the retrieval score do not. The calls were checked against a local stand-in for the API, so no real answers are shown here.
+The code calls the paid API when it answers. The tests and the retrieval score do not. A question to the assistant cost about six cents in the run for this book.
 
 ### Chunks
 
@@ -1669,7 +1669,7 @@ if __name__ == "__main__":
     main()
 ```
 
-`contains` checks are crude, as Chapter 20 showed: read every failure. The answers are run one at a time here to keep the code short; move them to a batch to pay half.
+One run passed 8 of 9 cases and cost $0.40. The failure was the Protocol question: the answer was right, and the judge agreed, but it never used the word "structural". `contains` checks are crude, as Chapter 20 showed: read every failure. The answers are run one at a time here to keep the code short; move them to a batch to pay half.
 
 ### Tests
 

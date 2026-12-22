@@ -38,6 +38,12 @@ ticket = response.parsed_output
 print(ticket.kind, ticket.urgency, ticket.affected)
 ```
 
+One run printed this; yours will differ:
+
+```text
+bug 5 ['iOS', 'Android']
+```
+
 The API constrains generation to the schema, and the SDK validates the result into a `Ticket`. You do not ask for JSON in the prompt, strip code fences or repair brackets.
 
 You can see the schema the model receives, without calling anything:
@@ -153,6 +159,12 @@ for block in response.content:
         print(response.stop_reason, block.name, block.input)
 ```
 
+One run printed this; yours will differ:
+
+```text
+tool_use get_order {'order_id': 'A-1001'}
+```
+
 `strict: True` makes the API guarantee that `input` matches the schema. It needs `additionalProperties: False` and a `required` list.
 
 The **description** matters more than anything else in a tool. Say what it does, when to call it, what it returns and what it does not do. A vague description gives a model that calls the tool at the wrong time or not at all.
@@ -244,6 +256,8 @@ def answer(question: str, max_turns: int = 10) -> str:
 
 print(answer("Where is order A-1001?"))
 ```
+
+One run answered "Order A-1001 has **shipped**. The order total is 42.50.", and added that the record holds no tracking details. It did not invent any.
 
 Every line of the loop earns its place.
 
@@ -400,6 +414,8 @@ response = client.messages.create(
 )
 print([block.type for block in response.content])
 ```
+
+In one run the reply held two `server_tool_use` blocks, a `web_search_tool_result`, a `code_execution_tool_result` (the newer search tool filters results with code), a `thinking` block and nineteen `text` blocks, split wherever a citation starts or ends.
 
 The type names carry dates, and newer versions replace them, so copy the current ones from the documentation. Server tools cost extra: searches are billed per use, and their results count as input tokens. A long turn can stop with `pause_turn`; append the reply and send the request again.
 
