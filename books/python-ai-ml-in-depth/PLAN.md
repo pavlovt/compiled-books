@@ -2,7 +2,7 @@
 
 Subtitle: *Data, machine learning, deep learning and Claude-powered apps for JavaScript and TypeScript developers*
 
-Status: writing (December 2026). Done: preface and Chapter 1. Next: Chapter 2.
+Status: writing (December 2026). Done: preface and Chapters 1–2. Next: Chapter 3.
 
 ## Decisions
 
