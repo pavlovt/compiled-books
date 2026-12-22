@@ -521,3 +521,28 @@
 21. Each step resends the growing history.
 22. No.
 23. To test the control flow without a model.
+
+## Chapter 20
+
+1. Cases, graders and a score.
+2. From real questions, reported failures and edge cases.
+3. So a prompt cannot be tuned to all of them.
+4. A code check or exact match.
+5. It said "can't" and the check looked for "cannot".
+6. It is more reliable and easier to verify than a single score.
+7. It can agree often by passing everything and catch no bad answers.
+8. Nobody is waiting, and it costs half.
+9. As a failure.
+10. About 14 percentage points either way.
+11. Which cases changed from fail to pass and back.
+12. The cost of the call plus the expected cost of its failures.
+13. To keep the key secret and control use.
+14. The 200 status has already been sent.
+15. It can only send GET requests.
+16. It is cancelled and the stream to the API closes.
+17. Input length, `max_tokens`, requests per user and spend per day.
+18. The size of a burst.
+19. Request ID, model, prompt version, tokens, cost, latency, stop reason.
+20. It misses names and unusual formats.
+21. Run it, for example with `eval`, in SQL or a shell.
+22. From interesting failures in production.
