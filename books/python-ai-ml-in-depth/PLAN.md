@@ -2,7 +2,7 @@
 
 Subtitle: *Data, machine learning, deep learning and Claude-powered apps for JavaScript and TypeScript developers*
 
-Status: writing (December 2026). Done: preface, Chapters 1–20 and their answers. Part IV listings are checked against a local stand-in only, and use claude-opus-5-6 (re-checked 2026-12-22 in the model docs). Next: example projects.
+Status: complete draft (December 2026): all chapters, answers, example projects and final tests. Part IV and Project 3 calls are checked against a local stand-in only; a run against the live API, and the pgvector and Managed Agents listings, are still to be verified. Examples use claude-opus-5-6 (re-checked 2026-12-22 in the model docs).
 
 ## Decisions
 

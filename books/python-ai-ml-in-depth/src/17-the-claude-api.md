@@ -102,7 +102,7 @@ The models available in December 2026:
 | Claude Sonnet 5.6 | `claude-sonnet-5-6` | 2 / 10 |
 | Claude Haiku 5.5 | `claude-haiku-5-5` | from 0.10 / 0.50 |
 
-All four accept text and images and take up to one million tokens of input. **Fable** is the most capable and the most expensive. **Opus** is the sensible default for hard work and is what this book uses. **Sonnet** is faster and half the price of Opus. **Haiku** is very cheap and fast, for classification, extraction and other high-volume jobs; its price rises for prompts over 100,000 tokens.
+All four accept text and images and take up to one million tokens of input. Opus 5.6 and Fable 5.2 require that Anthropic may retain data for 30 days, unless your organisation has been approved otherwise; check this before sending personal data. **Fable** is the most capable and the most expensive. **Opus** is the sensible default for hard work and is what this book uses. **Sonnet** is faster and half the price of Opus. **Haiku** is very cheap and fast, for classification, extraction and other high-volume jobs; its price rises for prompts over 100,000 tokens.
 
 This table will be out of date before the book is old. Ask the API instead:
 
