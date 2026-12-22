@@ -290,3 +290,123 @@
 22. With many samples, tiny differences become detectable.
 23. Evaluate on fixed and recent data, compare with the current model, keep a rollback.
 24. A model that blocks transactions never learns whether they were fraud.
+
+## Chapter 11
+
+1. `float32`.
+2. Turns a one-element tensor into a Python number.
+3. `view` never copies and fails if it would need to; `reshape` copies when necessary.
+4. The memory of the NumPy array.
+5. Operands must be on the same device.
+6. Starting work on the GPU has a fixed cost that dominates small operations.
+7. GPU work is asynchronous; `.item()` waits for it to finish.
+8. Record the operations on the tensor to compute gradients.
+9. 7.
+10. The new gradient is added to the old.
+11. When predicting, with no need for gradients.
+12. Adding the tensor itself would keep every graph alive.
+13. So that the update is not recorded in the graph.
+14. Updates the parameters from their gradients.
+15. `__call__` also runs hooks and related machinery.
+16. Their parameters are not registered, so they are not trained, moved or saved.
+17. Otherwise stacked linear layers equal one linear layer.
+18. Raw logits of shape `(N, classes)` and integer class labels.
+19. Layers such as dropout and batch norm switch to inference behaviour.
+20. It is portable and does not pickle your classes.
+21. Arbitrary code execution from a crafted file.
+22. 4 × 8 weights + 8 biases = 40.
+23. Each call waits for the GPU and copies a value back.
+24. The difference broadcasts to `(100, 100)`, and the loss is wrong.
+
+## Chapter 12
+
+1. `__len__` and `__getitem__`.
+2. 3 (4, 4 and 2).
+3. Each worker imports the script; without the guard it would start workers again.
+4. Restarting the workers at every epoch.
+5. Averages past gradients, damping oscillation and speeding progress.
+6. It applies weight decay separately from the adaptive gradient step.
+7. Large steps help early and overshoot later.
+8. Optimizer first, then scheduler.
+9. It zeroes random activations in training and does nothing in evaluation.
+10. So the expected sum stays the same.
+11. The number of epochs without improvement to wait before stopping.
+12. `state_dict` holds references to the live weights, which keep changing.
+13. Its range matches `float32`, so no gradient scaling is needed.
+14. Limits the total norm of the gradient.
+15. Model, optimizer (and scheduler) state and the epoch.
+16. `ln(4)`, about 1.39.
+17. That the model and loop can learn at all.
+18. A learning rate too high; a log of zero (also bad input data).
+19. A slow first call and recompilation when shapes change.
+20. The test score would no longer be an honest estimate.
+21. When gradient boosting does as well with less effort, which is most tables.
+22. Copying batches from CPU to GPU.
+
+## Chapter 13
+
+1. `(16, 3, 64, 64)`.
+2. The sum of the pixels under the kernel multiplied by the kernel weights.
+3. The same small filter is used at every position.
+4. 32×32.
+5. 16×16.
+6. The largest value in each window.
+7. 16 × 3 × 3 × 3 + 16 = 448.
+8. Early layers edges and colours; late layers parts and objects.
+9. Evaluation must measure the real, unchanged inputs.
+10. Mirroring a digit, for example.
+11. Feature extraction trains only a new head; fine-tuning also updates the pretrained layers.
+12. A large one would destroy the learned features.
+13. The weights expect inputs distributed as in training.
+14. They keep updating, even though the weights are frozen.
+15. As a sequence of patches.
+16. To see which classes are confused and whether labels or data are wrong.
+17. Nearly identical frames in both training and test.
+18. Repeat the channel three times.
+19. Boxes with class labels.
+
+## Chapter 14
+
+1. The vocabulary would be huge and could not handle new words.
+2. Merging the most frequent adjacent pair into a new token.
+3. A learned vector for each token id.
+4. Attention by itself ignores order.
+5. The query asks, the key is matched against it, and the value is what gets passed on.
+6. To keep the scores, and so the softmax, from becoming extreme.
+7. A position seeing later positions.
+8. Several attentions in parallel that can capture different relations.
+9. Attention and a position-wise feed-forward network.
+10. Adding a layer's input to its output.
+11. About `ln(100)`, 4.6.
+12. Flattens the probabilities, giving more varied output.
+13. Pretraining learns to continue text; post-training teaches it to follow instructions.
+14. The most tokens the model can consider at once.
+15. Its knowledge was fixed at training.
+16. They compare meaning rather than shared words.
+17. So that the dot product is cosine similarity.
+18. Re-embed all documents.
+19. An RNN goes step by step; a transformer processes all positions together.
+20. With the square of the length.
+
+## Chapter 15
+
+1. The licence, then what the model was trained on and for.
+2. So the model cannot change without your knowing.
+3. The format holds only data and cannot run code.
+4. Runs Python code from the model repository on your machine.
+5. Tokenizer, model and post-processing.
+6. Which positions are real and which are padding.
+7. Pick the right class for a model name.
+8. Load it with `AutoModel`.
+9. A dictionary of lists, one list per column.
+10. When the data is too large to download whole.
+11. It did not exist in the pretrained model.
+12. Padding work on short batches.
+13. Smaller batches, shorter inputs, mixed precision, gradient accumulation or checkpointing.
+14. Only small added matrices (and the new head).
+15. The adapter and head weights and their configuration.
+16. The rank of the added matrices.
+17. Very high volume of a simple task, or data that must not leave.
+18. A prompt, measured on an eval set.
+19. Wrong ids and nonsense output, without an error.
+20. A dedicated server such as vLLM or llama.cpp.
