@@ -495,3 +495,29 @@
 23. Nearest neighbours always exist, relevant or not.
 24. By containing instructions that the model might follow.
 25. When questions need rephrasing or several searches.
+
+## Chapter 19
+
+1. In a workflow your code picks the steps; in an agent the model does.
+2. The path is not knowable in advance, the value justifies the cost, the model is capable, and errors can be caught.
+3. The loop around the model, including context management.
+4. Managed Agents, unless you use a self-hosted environment.
+5. The code always runs; a prompt can be ignored or overridden.
+6. It is Claude Code's harness with built-in tools; the Tool Runner loops only over your functions.
+7. `max_turns` and `max_budget_usd`.
+8. An agent, an environment and a session.
+9. The agent and the environment.
+10. Offering tools to any AI application through one standard.
+11. The type hints and docstring.
+12. A result with the error flag set.
+13. Those of the user who started it.
+14. Tool results.
+15. Editing clears old tool results; compaction summarises the history.
+16. The summary block is in it and the next request needs it.
+17. Secrets.
+18. Text reaching the model that tries to make it act against the user.
+19. Private data, untrusted content and a way to send data out.
+20. It should be denied.
+21. Each step resends the growing history.
+22. No.
+23. To test the control flow without a model.
