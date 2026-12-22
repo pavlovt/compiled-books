@@ -410,3 +410,60 @@
 18. A prompt, measured on an eval set.
 19. Wrong ids and nonsense output, without an error.
 20. A dedicated server such as vLLM or llama.cpp.
+
+## Chapter 16
+
+1. From the environment: `ANTHROPIC_API_KEY`, another token variable, or the profile saved by `ant auth login`.
+2. `model`, `messages` and `max_tokens`.
+3. A list of typed content blocks.
+4. The first block may be thinking or a tool call, and the list can be empty on a refusal.
+5. The server keeps no conversation; every request carries the whole history.
+6. It may hold thinking blocks and other blocks that must come back unchanged.
+7. What stays true for the whole conversation: role, rules, format, background.
+8. `client.models.list()`.
+9. The complete `Message`, as `create` would return it.
+10. So the connection is not idle and timing out, and the user sees output early.
+11. `output_config={"effort": ...}`.
+12. Yes, as output; they count against `max_tokens`.
+13. `budget_tokens`, and `temperature`, `top_p` or `top_k`. Prefill is also rejected.
+14. The reply was cut off at your limit.
+15. 200.
+16. It retries a declined request on another model within the same call.
+17. Connection errors, 429 and server errors; twice.
+18. The timed-out request is retried, each attempt with its own timeout.
+19. `client.messages.count_tokens`.
+20. Output costs five times as much per token as input.
+21. Tools, then system, then messages.
+22. The prefix differs on every request, so nothing matches.
+23. For work that can wait; half price.
+24. They can arrive in any order.
+25. No. The tokens are billed on each use unless cached.
+26. That the quoted text is from your document. Not that it supports the claim well.
+
+## Chapter 17
+
+1. `parsed_output`: the reply validated into your Pydantic class.
+2. No, only that they have the right shape and types.
+3. So the model can say the value is missing instead of inventing one.
+4. Structured outputs.
+5. Name, description and input JSON Schema.
+6. Your program.
+7. That the input matches the schema; it requires `required` and `additionalProperties: False`.
+8. Forced `tool_choice` is rejected; say in the prompt when to use the tool.
+9. `tool_use`.
+10. `tool_use_id`.
+11. One user message.
+12. A `tool_result` with `is_error: True` and a readable message.
+13. A confused model could loop and bill without end.
+14. The model chooses it, so it could point outside what you meant to expose.
+15. From the docstring and the type hints.
+16. To approve calls, log them your way or control each turn.
+17. On Anthropic's servers.
+18. As a result block with an error code inside a successful response.
+19. Append the reply and send the request again.
+20. So the model reads it as data, not as instructions.
+21. The model can apply the reason to cases the rule did not name.
+22. Every answer copies it.
+23. Adaptive thinking and effort already do it.
+24. One change at a time, in the repository, measured on an eval.
+25. Read or change anything the database user can reach.
