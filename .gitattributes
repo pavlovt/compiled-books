@@ -1,0 +1,7 @@
+* text=auto
+*.md text eol=lf
+*.py text eol=lf
+*.png binary
+*.ttf binary
+*.otf binary
+*.epub binary

@@ -5,6 +5,7 @@ Usage:
     python build.py                       # build every book
     python build.py svelte-5-in-depth     # build one or more books by folder name
     python build.py --list                # list the books
+    python build.py --strict              # also fail on source warnings
 
 Each book is a folder under books/ holding meta.yaml (title page and EPUB
 metadata, plus the output file name), an optional cover.png and src/*.md.
@@ -13,7 +14,7 @@ file sits in the book. Every file must start with a level-1 heading; each
 level-1 heading becomes a new EPUB chapter.
 Output goes to dist/. Requires pandoc on PATH (2.9 or later).
 """
-import os, re, subprocess, sys, glob, zipfile, shutil
+import ast, os, re, subprocess, sys, glob, textwrap, zipfile, shutil
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -166,10 +167,35 @@ _FENCE_OPEN = re.compile(r"^(\s*)(`{3,}|~{3,})(.*)$")
 _FILE_COMMENT = re.compile(r"<!--\s*file:\s*([^>]+?)\s*-->")
 
 
+def python_error(code):
+    """Return the syntax error of a python listing, or None if it is fine.
+
+    Skips REPL sessions, notebook magics and blocks marked "(excerpt)".
+    The books use 3.15 syntax, so an older interpreter checks nothing.
+    """
+    if (sys.version_info < (3, 15) or ">>>" in code or "(excerpt)" in code
+            or code.lstrip().startswith("%")):
+        return None
+    flags = ast.PyCF_ONLY_AST | ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
+    try:
+        compile(textwrap.dedent(code), "listing", "exec", flags)
+    except SyntaxError as e:
+        return e.msg
+    return None
+
+
 def check_sources(book, files):
-    """Emit non-fatal warnings for common source issues."""
+    """Print a warning for each common source issue; return how many."""
+    count = 0
+
+    def warn(message):
+        nonlocal count
+        count += 1
+        print(f"{book}: WARNING {message}")
+
     chap_qs = {}
     ans_qs = {}
+    wide = []
     for f in files:
         name = os.path.basename(f)
         lines = open(f, encoding="utf-8").read().splitlines()
@@ -186,20 +212,32 @@ def check_sources(book, files):
                         lines[max(0, i - 6):min(len(lines), i + 4)]
                     ).replace(line, "")
                     if fname not in ctx:
-                        print(f"{book}: WARNING {name}:{i} hidden filename '{fname}' not mentioned nearby")
+                        warn(f"{name}:{i} hidden filename '{fname}' not mentioned nearby")
                 m_open = _FENCE_OPEN.match(line)
                 if m_open:
                     in_fence = True
                     f_indent = len(m_open.group(1))
                     f_char = m_open.group(2)[0]
                     f_len = len(m_open.group(2))
+                    f_lang = m_open.group(3).strip()
+                    f_start, f_body = i, []
             else:
                 if re.match(rf"^\s*{re.escape(f_char)}{{{f_len},}}\s*$", line):
                     in_fence = False
+                    if f_lang == "python":
+                        error = python_error("\n".join(f_body))
+                        if error:
+                            warn(f"{name}:{f_start} python listing does not parse: {error}")
                 else:
-                    stripped = line[f_indent:] if len(line) >= f_indent and line[:f_indent].strip() == "" else line
-                    if len(stripped) > CODE_WIDTH:
-                        print(f"{book}: WARNING {name}:{i} code line length {len(stripped)} > {CODE_WIDTH}")
+                    stripped = line[f_indent:] if line[:f_indent].strip() == "" else line
+                    f_body.append(stripped)
+                    # Printed output stays as the program wrote it, and wrap_code()
+                    # wraps it. Only code, which the author can reflow, is checked.
+                    is_repl = any(s.startswith(">>>") for s in f_body)
+                    is_output = f_lang in ("", "text") or (
+                        is_repl and not stripped.startswith((">>>", "...")))
+                    if len(stripped) > CODE_WIDTH and not is_output:
+                        wide.append(f"{name}:{i}")
 
         text = "\n".join(lines)
         m_num = re.match(r"^(\d+)-", name)
@@ -226,10 +264,14 @@ def check_sources(book, files):
         for ch, q_cnt in sorted(chap_qs.items()):
             a_cnt = ans_qs.get(ch)
             if a_cnt is not None and q_cnt != a_cnt:
-                print(f"{book}: WARNING Chapter {ch} has {q_cnt} review questions but {a_cnt} answers")
+                warn(f"Chapter {ch} has {q_cnt} review questions but {a_cnt} answers")
+    if wide:
+        warn(f"{len(wide)} code lines over {CODE_WIDTH} characters will be "
+             f"wrapped: {', '.join(wide[:5])}{' ...' if len(wide) > 5 else ''}")
+    return count
 
 
-def build(book):
+def build(book, strict=False):
     folder = os.path.join(BOOKS_DIR, book)
     files = sorted(glob.glob(os.path.join(folder, "src", "*.md")))
     if not files:
@@ -239,7 +281,9 @@ def build(book):
         first = open(f, encoding="utf-8").readline()
         if not first.startswith("# "):
             print(f"{book}: WARNING {os.path.basename(f)} does not start with a '# ' heading")
-    check_sources(book, files)
+    if check_sources(book, files) and strict:
+        print(f"{book}: not built, because --strict treats warnings as errors")
+        return False
     os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
     out = os.path.join(ROOT, "dist", output_name(book))
     cmd = ["pandoc", "-f", "markdown-smart", "-t", "epub3",
@@ -273,6 +317,8 @@ def main(argv):
     if "--list" in argv:
         print("\n".join(books))
         return 0
+    strict = "--strict" in argv
+    argv = [a for a in argv if a != "--strict"]
     unknown = [a for a in argv if a not in books]
     if unknown:
         print(f"unknown book(s): {', '.join(unknown)}; known: {', '.join(books)}")
@@ -280,7 +326,7 @@ def main(argv):
     if not shutil.which("pandoc"):
         print("pandoc not found on PATH; install it from https://pandoc.org/installing.html")
         return 1
-    ok = all([build(b) for b in (argv or books)])
+    ok = all([build(b, strict) for b in (argv or books)])
     return 0 if ok else 1
 
 

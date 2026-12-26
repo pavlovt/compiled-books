@@ -37,6 +37,7 @@ Requires [pandoc](https://pandoc.org/installing.html) 2.9 or later and Python 3.
 python build.py                       # every book
 python build.py svelte-5-in-depth     # one or more books, by folder name
 python build.py --list                # list the books
+python build.py --strict              # also fail on source warnings
 ```
 
 Long code lines are hard-wrapped at 62 characters after pandoc runs, because some readers (SumatraPDF among them) cut off code that does not fit the page.
