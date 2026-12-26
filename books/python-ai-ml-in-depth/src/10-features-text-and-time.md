@@ -104,7 +104,6 @@ from sklearn.preprocessing import (
 ages = np.array([[18.0], [30.0], [45.0], [70.0]])
 bins = KBinsDiscretizer(
     n_bins=3, encode="ordinal", strategy="uniform",
-    quantile_method="averaged_inverted_cdf",
 )
 print(bins.fit_transform(ages).ravel())
 
@@ -159,7 +158,7 @@ leaky 0.76
 safe  0.519
 ```
 
-The labels are random, so the honest answer is 0.5. The leaky version computed averages over **all** rows, including test rows. scikit-learn's `TargetEncoder` uses **cross-fitting** in `fit_transform`: each training row is encoded from other rows. Call `fit_transform` on the training data, not `fit` then `transform`.
+The labels are random, so the honest answer is 0.5. The leaky version computed averages over **all** rows, including test rows. scikit-learn's `TargetEncoder` uses **cross-fitting** in `fit_transform`: each training row is encoded from other rows. Always place `TargetEncoder` inside a `ColumnTransformer` / `Pipeline` and call `fit_transform` on the training data, not `fit` then `transform`.
 
 ## Your own transformers
 
@@ -184,12 +183,16 @@ When the step must **learn** something, write a class. Inherit from `Transformer
 
 ```python
 import numpy as np
-from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.base import (
+    BaseEstimator, OneToOneFeatureMixin, TransformerMixin
+)
 from sklearn.utils.validation import (
     check_is_fitted, validate_data
 )
 
-class Clipper(TransformerMixin, BaseEstimator):
+class Clipper(
+    OneToOneFeatureMixin, TransformerMixin, BaseEstimator
+):
     """Limit each column to percentiles seen in fit."""
 
     def __init__(self, low=1.0, high=99.0):
@@ -272,7 +275,7 @@ In the first document, "sat" (in one document) outweighs "cat" (in two), and "th
 
 ### A classifier for newsgroup posts
 
-The 20 newsgroups data set is downloaded on first use. Four topics make a small, real classification problem:
+The 20 newsgroups data set is downloaded on first use. Four topics make a small, real classification problem. Save this as `news.py`:
 
 <!-- file: news.py -->
 ```python
@@ -346,7 +349,7 @@ TF-IDF with a linear model is fast, small, interpretable and hard to beat when t
 
 ## Time series
 
-A **time series** is data ordered in time, such as daily sales. Two rules change everything: the future must never inform the past, and nearby values are related, so random splits are invalid.
+A **time series** is data ordered in time, such as daily sales. Two rules change everything: the future must never inform the past, and nearby values are related, so random splits are invalid. Save this as `sales_series.py`:
 
 <!-- file: sales_series.py -->
 ```python
@@ -395,7 +398,7 @@ If a model cannot beat the seasonal naive forecast, it has no value.
 
 ### Lag features
 
-A forecast becomes ordinary regression once the past is written into columns:
+A forecast becomes ordinary regression once the past is written into columns. Save this as `features.py` (for a linear model, prefer one-hot or sin/cos encoding for `weekday` and `month` instead of raw integers):
 
 <!-- file: features.py -->
 ```python
@@ -488,6 +491,8 @@ More features are not always better: noise invites overfitting and costs time. R
 **A feature that will not exist in production**, such as a field filled in later.
 
 **Training/serving skew:** the service computes the feature differently from the notebook. Share one function.
+
+> **Coming from JS/TS.** Feature engineering is where sharing pure transformation functions pays off just like sharing validation schemas (Zod/Pydantic) between a TypeScript frontend and backend: compute features once inside the pipeline so training and serving cannot drift apart.
 
 **Rolling windows that include the present.**
 

@@ -4,7 +4,7 @@ Training a model is one line. Knowing whether it is any good is the job. This ch
 
 ## Accuracy is not enough
 
-Take a fraud problem where 1 case in 50 is fraud. A model that always says "not fraud" is right 98% of the time and catches nothing.
+Take a fraud problem where 1 case in 50 is fraud. A model that always says "not fraud" is right 98% of the time and catches nothing. Save this as `fraud.py`:
 
 <!-- file: fraud.py -->
 ```python
@@ -139,7 +139,7 @@ for threshold in (0.5, 0.2, 0.05, 0.01):
  0.01  flagged 1058  precision 0.09  recall 0.92
 ```
 
-One model, many behaviours. **Choose the threshold on validation data, not the test set**, from what the mistakes cost.
+One model, many behaviours. (Above we inspect `X_test` only to illustrate the precision/recall trade-off—in real projects, always **choose the threshold on validation data, not the test set**, as shown next, from what the mistakes cost.)
 
 ### From costs to a threshold
 
@@ -172,7 +172,7 @@ print(round(float(best), 3), cost(best), cost(0.5))
 0.025 2170 4474
 ```
 
-The theory from Chapter 5 gives the same answer in one line: flag when `p * 100 > 2`, that is above 0.02. That holds if the probabilities are calibrated. scikit-learn can tune the threshold for you with `TunedThresholdClassifierCV`:
+The theory from Chapter 5 gives the same answer in one line: flag when `p * 100 > 2`, that is above 0.02 (when *every* flagged case costs 2 to review; if only *false* positives cost 2 and misses cost 100, the threshold is `2 / (2 + 100) = 1/51`, about `0.0196`). That holds if the probabilities are **calibrated**—check with `brier_score_loss(y_val, proba)` and adjust with `CalibratedClassifierCV(model, method="sigmoid")` when needed. For related rows (such as multiple orders from the same customer), use `GroupKFold` so the same group never appears in both train and validation folds. scikit-learn can tune the threshold for you with `TunedThresholdClassifierCV`:
 
 ```python
 from sklearn.linear_model import LogisticRegression
@@ -440,9 +440,14 @@ A grid grows multiplicatively: three parameters with five values each, times fiv
 from scipy.stats import loguniform, randint
 from sklearn.datasets import load_breast_cancer
 from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.model_selection import RandomizedSearchCV
+from sklearn.model_selection import (
+    RandomizedSearchCV, train_test_split
+)
 
 X, y = load_breast_cancer(return_X_y=True)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, stratify=y, random_state=0
+)
 search = RandomizedSearchCV(
     HistGradientBoostingClassifier(random_state=0),
     {
@@ -452,17 +457,19 @@ search = RandomizedSearchCV(
     },
     n_iter=15, cv=5, random_state=0, n_jobs=-1,
 )
-search.fit(X, y)
+search.fit(X_train, y_train)
 print(round(search.best_score_, 3))
 print(sorted(search.best_params_))
 ```
 
 ```text
-0.974
+0.967
 ['learning_rate', 'max_leaf_nodes', 'min_samples_leaf']
 ```
 
-**Successive halving** (`HalvingRandomSearchCV`) gives every candidate a little data, keeps the best third and repeats with more. It saves time on large problems.
+(Exact CV score varies slightly with the train split; always score `search.best_estimator_` on `X_test, y_test` once at the end.)
+
+**Successive halving** (`HalvingRandomSearchCV`; import `from sklearn.experimental import enable_halving_search_cv` first) gives every candidate a little data, keeps the best third and repeats with more. It saves time on large problems.
 
 The best cross-validation score of a search is **optimistic**, since it is the maximum of many tries. The untouched test set gives the honest figure.
 

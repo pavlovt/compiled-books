@@ -633,7 +633,7 @@ print(np.einsum("ij,ij->i", a, a))    # row dot rows
 [ 5 50]
 ```
 
-For two-dimensional work, `@`, `.T` and `sum(axis=...)` are clearer. `einsum` earns its place with three or more axes, as in the attention code of Chapter 14, where `"bqd,bkd->bqk"` says in one line: for each item in the batch, the dot product of every query with every key.
+For two-dimensional work, `@`, `.T` and `sum(axis=...)` are clearer. `einsum` earns its place with three or more axes: Chapter 14 writes attention with batched matrix multiplication (`Q @ K.transpose(-2, -1)`), and `einsum("bqd,bkd->bqk", Q, K)` expresses the same operation in one line—for each item in the batch, the dot product of every query with every key. (Similarly, `ravel()` returns a flattened view when possible, whereas `flatten()` always returns a copy.)
 
 ## Random numbers
 
@@ -764,6 +764,8 @@ print(np.argsort(-sims))
 [1.    0.707 0.   ]
 [0 1 2]
 ```
+
+(On a zero vector, the norm is `0` and `unit` produces `nan`; guard with `np.maximum(norm, 1e-12)` in production code.)
 
 ## Saving arrays
 

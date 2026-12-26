@@ -88,7 +88,7 @@ Values are matched by label, not by position, and a label missing on one side gi
 
 ## Looking at a table
 
-The first thing to do with any data is look. This example reads CSV from a string so that it runs anywhere; `pd.read_csv("file.csv")` takes a path or a URL in the same way.
+The first thing to do with any data is look. This example reads CSV from a string so that it runs anywhere; `pd.read_csv("file.csv")` takes a path or a URL in the same way. Save this as `sales.py`:
 
 <!-- file: sales.py -->
 ```python
@@ -425,10 +425,11 @@ print(size.tolist())
 ```
 
 ```text
-['large', 'medium', nan, 4.0, 'medium', 'large', 'large', 'medium']
+['large', 'medium', nan, 4.0, 'medium', 'large',
+ 'large', 'medium']
 ```
 
-A value that matches no condition keeps its original value, so finish with a catch-all condition when you want every row labelled.
+A value that matches no condition keeps its original value—here mixing float `4.0` with strings turns the Series into `dtype: object`—so finish with a catch-all condition when you want every row labelled with a consistent string dtype.
 
 ## Grouping and aggregating
 

@@ -4,7 +4,7 @@
 
 ## A common test bed
 
-Two-dimensional data lets us see what a model can and cannot express. `make_moons` gives two interleaved half circles, which no straight line separates:
+Two-dimensional data lets us see what a model can and cannot express. `make_moons` gives two interleaved half circles, which no straight line separates. Save this as `moons.py`:
 
 <!-- file: moons.py -->
 ```python
@@ -21,6 +21,8 @@ def report(model):
     print(f"train {model.score(X_train, y_train):.3f}  "
           f"test {model.score(X_test, y_test):.3f}")
 ```
+
+> **Coming from JS/TS.** Think of scikit-learn model families as interchangeable implementations of one strategy interface (`fit` / `predict` / `score`). One naming quirk: **logistic regression** is a *classifier*, not a regressor—for 3+ classes (**multiclass**), `predict_proba` returns shape `(n_samples, n_classes)`, one probability per class.
 
 ## Linear models
 
@@ -164,9 +166,9 @@ k= 15  train 0.962  test 0.893
 k=300  train 0.773  test 0.740
 ```
 
-With `k=1` every training point is its own nearest neighbour, so training accuracy is perfect and the boundary follows the noise. A very large `k` smooths everything away. Here `k=15` does as well on new data as `k=1`, with a much smoother boundary, and `k=300` is clearly worse. This is the trade-off of **overfitting against underfitting**, controlled by one number.
+With `k=1` every training point is its own nearest neighbour, so training accuracy is perfect and the boundary follows the noise. A very large `k` smooths everything away. Here `k=15` does as well on new data as `k=1`, with a much smoother boundary, and `k=300` is clearly worse. This is the trade-off of **overfitting against underfitting** (high **variance** vs high **bias**), controlled by one number.
 
-k-NN needs scaled features, is slow to predict on large data and degrades with many features, because in high dimensions everything is far from everything. It returns in Chapter 18 as vector search.
+k-NN needs scaled features (`make_moons` happens to give both axes a similar scale, which is why the bare call above works), is slow to predict on large data and degrades with many features, because in high dimensions everything is far from everything. It returns in Chapter 18 as vector search.
 
 ## Support vector machines
 
@@ -367,11 +369,11 @@ for model in (
           f"{seconds:5.1f} s")
 ```
 
-Their accuracy is usually close. Start with the one built in; switch when you need a feature or speed that another offers. Differences from better features are far larger than differences between libraries.
+Their accuracy is usually close (on an RTX 3060 / desktop CPU, all three finish in roughly a second to a few seconds with accuracy around 0.90–0.96). Start with the one built in; switch when you need a feature or speed that another offers. Differences from better features are far larger than differences between libraries.
 
 ### Missing values and categories
 
-Boosted trees accept `nan` directly and learn which side of each split the gaps should go to. Categorical columns can be passed as pandas `category` dtype:
+Boosted trees accept `nan` directly and learn which side of each split the gaps should go to. Categorical columns can be passed as pandas `category` dtype (XGBoost requires `enable_categorical=True` for pandas categoricals, whereas `HistGradientBoosting` uses `categorical_features="from_dtype"` and LightGBM detects them automatically):
 
 ```python
 import pandas as pd
@@ -387,7 +389,7 @@ y = [200, 150, 260, 210] * 25
 model = HistGradientBoostingRegressor(
     categorical_features="from_dtype", random_state=0
 ).fit(X, y)
-print(model.predict(X.head(4)).round(0))
+print(model.predict(X.head(4)).round(0))  # API shape demo
 ```
 
 ```text

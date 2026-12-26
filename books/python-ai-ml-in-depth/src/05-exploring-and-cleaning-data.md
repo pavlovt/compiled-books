@@ -15,7 +15,7 @@ The second and third matter most. A column that is filled in **after** the outco
 
 ## A dataset to explore
 
-seaborn downloads a small set of example datasets and caches them. We use the **penguins** data: measurements of 344 penguins of three species.
+seaborn downloads a small set of example datasets and caches them. We use the **penguins** data: measurements of 344 penguins of three species. Save this as `penguins.py`:
 
 <!-- file: penguins.py -->
 ```python
@@ -59,18 +59,19 @@ Printing `head().T`, the transpose, is a trick for wide tables: each column beco
 ```python
 from penguins import penguins as df
 
-print(df.describe().round(1).T)
+cols = ["count", "mean", "std", "min", "max"]
+print(df.describe().round(1).T[cols])
 print(df.describe(include="str").T)
 print(df.isna().sum())
 print(df.duplicated().sum())
 ```
 
 ```text
-                   count    mean    std     min     25%     50%     75%     max
-bill_length_mm     342.0    43.9    5.5    32.1    39.2    44.4    48.5    59.6
-bill_depth_mm      342.0    17.2    2.0    13.1    15.6    17.3    18.7    21.5
-flipper_length_mm  342.0   200.9   14.1   172.0   190.0   197.0   213.0   231.0
-body_mass_g        342.0  4201.8  802.0  2700.0  3550.0  4050.0  4750.0  6300.0
+                   count    mean    std     min     max
+bill_length_mm     342.0    43.9    5.5    32.1    59.6
+bill_depth_mm      342.0    17.2    2.0    13.1    21.5
+flipper_length_mm  342.0   200.9   14.1   172.0   231.0
+body_mass_g        342.0  4201.8  802.0  2700.0  6300.0
         count unique     top freq
 species   344      3  Adelie  152
 island    344      3  Biscoe  168
@@ -224,7 +225,7 @@ sns.histplot(
 )
 sns.scatterplot(
     df,
-    x="bill_length_mm",
+    x="body_mass_g",
     y="bill_depth_mm",
     hue="species",
     ax=axes[0, 1],
@@ -313,7 +314,7 @@ One warning for later: a median computed over the whole table includes the test 
 
 ## Messy values
 
-Real exports look like this:
+Real exports look like this. Save this as `messy.py`:
 
 <!-- file: messy.py -->
 ```python
@@ -465,7 +466,7 @@ print(round(np.log1p(x).skew(), 2))
 
 ## Putting it in a function
 
-A cleaning step that lives only in a notebook gets lost. Write it as a function from raw to clean, with no changes to its input:
+A cleaning step that lives only in a notebook gets lost. Write it as a function from raw to clean, with no changes to its input. Save this as `cleaning.py` (separate from Chapter 1's example):
 
 <!-- file: cleaning.py -->
 ```python
@@ -474,9 +475,10 @@ import pandas as pd
 def clean(raw: pd.DataFrame) -> pd.DataFrame:
     return (
         raw
-        .drop_duplicates(subset="id", keep="last")
         .assign(
-            id=lambda d: d["id"].astype("int64"),
+            id=lambda d: d["id"].str.strip().astype(
+                "int64"
+            ),
             city=lambda d: d["city"].str.strip().str.title(),
             price=lambda d: pd.to_numeric(
                 d["price"].str.replace(
@@ -493,6 +495,7 @@ def clean(raw: pd.DataFrame) -> pd.DataFrame:
                 d["age"].between(0, 120)
             ),
         )
+        .drop_duplicates(subset="id", keep="last")
         .reset_index(drop=True)
     )
 ```
@@ -558,7 +561,7 @@ def check(df: pd.DataFrame) -> list[str]:
     problems = []
     if df["id"].duplicated().any():
         problems.append("duplicate ids")
-    if df["price"].le(0).any():
+    if df["price"].isna().any() or df["price"].le(0).any():
         problems.append("price not positive")
     if df["city"].isna().mean() > 0.01:
         problems.append("too many missing cities")
@@ -572,7 +575,8 @@ print(check(df))
 ```
 
 ```text
-['duplicate ids', 'price not positive', 'too many missing cities']
+['duplicate ids', 'price not positive',
+ 'too many missing cities']
 ```
 
 Run checks where data enters your pipeline, and again on the data a deployed model receives. A sudden change in the share of missing values or the range of a column is often the first sign of trouble (Chapter 10).

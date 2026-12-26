@@ -173,7 +173,7 @@ Too small, and it barely moves. Larger values converge, even while overshooting 
 
 ### Fitting a line from scratch
 
-Here is training, with nothing hidden. The model is `w * x + b`, the loss is the **mean squared error**, and the two partial derivatives come from the chain rule:
+Here is training, with nothing hidden. The model is `w * x + b`, the loss is the **mean squared error**, and the two partial derivatives come from the **chain rule**—if `L` depends on `e = w * x + b - y` and `e` depends on `w`, then `dL/dw = (dL/de) * (de/dw) = 2 * e * x` (and `de/db = 1`, giving `2 * e`):
 
 ```python
 import numpy as np
@@ -241,7 +241,7 @@ Gradient descent struggles when features have very different sizes. A feature in
 
 A **probability** is a number from 0 to 1. A classifier that outputs `0.9` for "spam" is claiming that, among messages it scores like this, about nine in ten are spam. Whether that claim is true is called **calibration** (Chapter 8).
 
-A **distribution** describes how likely each value is. You can learn a great deal about one by **sampling** from it:
+A **distribution** describes how likely each value is. The **normal** (bell) distribution is the most common: roughly 68% of values fall within 1 standard deviation of the mean, 95% within 2, and 99.7% within 3—which is why `±2` standard errors approximates a 95% confidence interval. (For a convex loss like MSE on a linear model, gradient descent has one global minimum; neural networks are non-convex and settle into good local minima or flat regions instead.) You can learn a great deal about any distribution by **sampling** from it:
 
 ```python
 import numpy as np
@@ -431,7 +431,7 @@ for guess in (12.0, 21.2):
 
 ### Cross-entropy
 
-For classification the model outputs probabilities, and the loss is the **cross-entropy**, also called log loss: minus the logarithm of the probability given to the **correct** answer.
+For classification the model outputs probabilities, and the loss is the **cross-entropy**, also called log loss: minus the logarithm of the probability given to the **correct** answer. For binary labels `y` in `{0, 1}` and predicted probabilities `p`, across a dataset the average is `-mean(y * log(p) + (1 - y) * log(1 - p))`.
 
 ```python
 import numpy as np

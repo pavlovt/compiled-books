@@ -8,7 +8,7 @@ The first half of this chapter deals with data that has **no labels**: finding g
 
 ### k-means
 
-k-means looks for `k` centres. It repeats two steps: assign every point to the nearest centre, then move each centre to the mean of its points.
+k-means looks for `k` centres. It repeats two steps: assign every point to the nearest centre, then move each centre to the mean of its points. Save this as `blobs.py`:
 
 <!-- file: blobs.py -->
 ```python
@@ -179,10 +179,13 @@ points = TSNE(n_components=2, random_state=0).fit_transform(
     X[:800]
 )
 print(points.shape)
-plt.scatter(*points.T, c=y[:800], cmap="tab10", s=6)
-plt.colorbar()
-plt.savefig("tsne.png", dpi=120)
-plt.close()
+fig, ax = plt.subplots()
+sc = ax.scatter(
+    *points.T, c=y[:800], cmap="tab10", s=6
+)
+fig.colorbar(sc, ax=ax)
+fig.savefig("tsne.png", dpi=120)
+plt.close(fig)
 ```
 
 ```text
@@ -226,7 +229,7 @@ print(np.argsort(scores)[:3].tolist())
 
 Book 1, Part III, covers FastAPI in depth. A model adds three concerns: load it **once**, validate the input strictly, and do not block the server.
 
-First train and save:
+First train and save. Save this as `train_model.py`:
 
 <!-- file: train_model.py -->
 ```python
@@ -249,15 +252,16 @@ joblib.dump(
 )
 ```
 
-The file holds the model **and** what is needed to interpret it. Then the service:
+The file holds the model **and** what is needed to interpret it. Then the service—save this as `service.py`:
 
 <!-- file: service.py -->
 ```python
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 import joblib
 import numpy as np
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 class Flower(BaseModel):
@@ -282,12 +286,19 @@ app = FastAPI(lifespan=lifespan)
 
 @app.post("/predict")
 def predict(
-    items: list[Flower], request: Request
+    items: Annotated[
+        list[Flower], Body(min_length=1, max_length=1000)
+    ],
+    request: Request,
 ) -> list[Prediction]:
     bundle = request.app.state.bundle
-    X = np.array(
-        [[*item.model_dump().values()] for item in items]
-    )
+    X = np.array([
+        [
+            i.sepal_length, i.sepal_width,
+            i.petal_length, i.petal_width,
+        ]
+        for i in items
+    ])
     probs = bundle["model"].predict_proba(X)
     return [
         Prediction(
@@ -321,7 +332,8 @@ with TestClient(app) as client:
 ```
 
 ```text
-200 {'label': 'setosa', 'probability': 0.985, 'model_version': '2026-12-01'}
+200 {'label': 'setosa', 'probability': 0.985,
+     'model_version': '2026-12-01'}
 422 ['body', 0, 'petal_width']
 ```
 
@@ -337,7 +349,7 @@ Column order is a contract. Here the field order of `Flower` matches the trainin
 
 ### Running several copies
 
-Each server worker process loads its own model, so memory is multiplied by the number of workers. Use a few workers for a small model, and watch memory for a large one. In a container, put the model file in the image or download it at start-up by version, never "the latest" without recording which.
+Each server worker process loads its own model, so memory is multiplied by the number of workers. Use a few workers for a small model, and watch memory for a large one (also set `OMP_NUM_THREADS=1` and avoid `n_jobs=-1` inside multi-worker FastAPI so OpenMP/joblib threads do not oversubscribe CPU cores). In a container, put the model file in the image or download it at start-up by version, never "the latest" without recording which. For categorical drift alongside numeric checks (`ks_2samp`), track unseen-category rates and population stability index (PSI) or chi-square statistics.
 
 > **Coming from JS/TS.** Calling a Python model from a Node service is usually done this way, over HTTP. Formats such as ONNX let a model run inside other runtimes, when one network hop is too much.
 

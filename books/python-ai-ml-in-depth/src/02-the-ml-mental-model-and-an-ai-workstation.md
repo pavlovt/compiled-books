@@ -155,8 +155,9 @@ You will not need every library for every part, so keep them in **dependency gro
 
 ```bash
 uv add --group data numpy pandas pyarrow polars scipy
-uv add --group data matplotlib seaborn
-uv add --group ml scikit-learn xgboost lightgbm
+uv add --group data matplotlib seaborn pydantic
+uv add --group ml scikit-learn xgboost lightgbm skops
+uv add --group ml "fastapi[standard]" httpx
 uv add --group llm anthropic mcp claude-agent-sdk
 uv add --group notebooks jupyterlab ipykernel
 ```
@@ -167,15 +168,6 @@ A plain `uv sync` installs the project's main dependencies and the `dev` group o
 uv sync --group data --group ml
 uv sync --all-groups
 ```
-
-To avoid typing the flags every day, list your defaults in `pyproject.toml`:
-
-```toml
-[tool.uv]
-default-groups = ["data", "ml", "dl", "llm", "notebooks"]
-```
-
-A service that only does inference can then install just what it needs with `uv sync --no-default-groups --group ml`.
 
 ### PyTorch from the CUDA index
 
@@ -196,6 +188,17 @@ explicit = true
 ```
 
 Add the `dl` line to the `[dependency-groups]` table you already have; a TOML table may only appear once. Then run `uv sync --group dl`.
+
+To avoid typing the flags every day, list your defaults in `pyproject.toml` *after* all groups (including `dl` and `dev`) are defined—leaving `"dev"` out would silently stop `uv sync` from installing `pytest`:
+
+```toml
+[tool.uv]
+default-groups = [
+    "dev", "data", "ml", "dl", "llm", "notebooks",
+]
+```
+
+A service that only does inference can then install just what it needs with `uv sync --no-default-groups --group ml`.
 
 Three parts matter:
 
@@ -460,9 +463,13 @@ data = b"distance,minutes\n1,12\n2,14\n"
 print(hashlib.sha256(data).hexdigest()[:12])
 ```
 
+```text
+8b54e9da4d2a
+```
+
 ## A first end-to-end example
 
-Time to do the whole loop on real data. scikit-learn ships with a few small datasets. This one has 569 tumour samples, each described by 30 measurements and labelled malignant or benign. The five steps are load, split, baseline, fit and measure:
+Time to do the whole loop on real data. scikit-learn ships with a few small datasets. This one has 569 tumour samples, each described by 30 measurements and labelled malignant or benign. The five steps are load, split, baseline, fit and measure. Save this as `first_model.py`:
 
 <!-- file: first_model.py -->
 ```python
@@ -534,7 +541,7 @@ print(model.predict_proba(one).round(3))
 
 Note the slice. `X_test[0]` would be a one-dimensional array of 30 numbers, and `predict` rejects it, because it expects a table even when the table has one row.
 
-Importing `first_model` runs that file, so the training happens again. A real project saves the fitted pipeline to disk instead, which Chapter 6 covers.
+Importing `first_model` runs that file, so the training prints its lines again first. A real project saves the fitted pipeline to disk instead, which Chapter 6 covers. (Also note that a global `seed_everything` helper does not affect explicit `np.random.default_rng(...)` generators, which carry their own seeds.)
 
 ### What the number does not tell you
 
