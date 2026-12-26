@@ -14,6 +14,7 @@ level-1 heading becomes a new EPUB chapter.
 Output goes to dist/. Requires pandoc on PATH (2.9 or later).
 """
 import os, re, subprocess, sys, glob, zipfile, shutil
+import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BOOKS_DIR = os.path.join(ROOT, "books")
@@ -147,6 +148,87 @@ def split_flag():
     return _SPLIT_FLAG
 
 
+def validate_epub(book, epub):
+    """Verify every XML/XHTML file inside the EPUB is well-formed."""
+    ok = True
+    with zipfile.ZipFile(epub) as z:
+        for name in z.namelist():
+            if name.endswith((".xhtml", ".opf", ".ncx", ".xml")):
+                try:
+                    ET.fromstring(z.read(name))
+                except ET.ParseError as e:
+                    print(f"{book}: XML ERROR in {name}: {e}")
+                    ok = False
+    return ok
+
+
+_FENCE_OPEN = re.compile(r"^(\s*)(`{3,}|~{3,})(.*)$")
+_FILE_COMMENT = re.compile(r"<!--\s*file:\s*([^>]+?)\s*-->")
+
+
+def check_sources(book, files):
+    """Emit non-fatal warnings for common source issues."""
+    chap_qs = {}
+    ans_qs = {}
+    for f in files:
+        name = os.path.basename(f)
+        lines = open(f, encoding="utf-8").read().splitlines()
+        in_fence = False
+        f_indent = 0
+        f_char = ""
+        f_len = 0
+        for i, line in enumerate(lines, 1):
+            if not in_fence:
+                m_file = _FILE_COMMENT.search(line)
+                if m_file:
+                    fname = m_file.group(1).strip()
+                    ctx = "\n".join(
+                        lines[max(0, i - 6):min(len(lines), i + 4)]
+                    ).replace(line, "")
+                    if fname not in ctx:
+                        print(f"{book}: WARNING {name}:{i} hidden filename '{fname}' not mentioned nearby")
+                m_open = _FENCE_OPEN.match(line)
+                if m_open:
+                    in_fence = True
+                    f_indent = len(m_open.group(1))
+                    f_char = m_open.group(2)[0]
+                    f_len = len(m_open.group(2))
+            else:
+                if re.match(rf"^\s*{re.escape(f_char)}{{{f_len},}}\s*$", line):
+                    in_fence = False
+                else:
+                    stripped = line[f_indent:] if len(line) >= f_indent and line[:f_indent].strip() == "" else line
+                    if len(stripped) > CODE_WIDTH:
+                        print(f"{book}: WARNING {name}:{i} code line length {len(stripped)} > {CODE_WIDTH}")
+
+        text = "\n".join(lines)
+        m_num = re.match(r"^(\d+)-", name)
+        if m_num and 2 <= int(m_num.group(1)) <= 21:
+            m_rq = re.search(r"^## Review Questions\s*$", text, re.M)
+            if m_rq:
+                rq = text[m_rq.end():]
+                m_next = re.search(r"^## ", rq, re.M)
+                if m_next:
+                    rq = rq[:m_next.start()]
+                rq_nocode = re.sub(r"```.*?```", "", rq, flags=re.S)
+                nums = [int(x) for x in re.findall(r"^(\d+)\.\s+", rq_nocode, re.M)]
+                chap_qs[int(m_num.group(1)) - 1] = len(nums)
+        if name == "23-answers-to-chapter-review-questions.md":
+            for sec in re.split(r"^## ", text, flags=re.M)[1:]:
+                header = sec.splitlines()[0]
+                m_ch = re.search(r"Chapter\s+(\d+)", header)
+                if m_ch:
+                    sec_nc = re.sub(r"```.*?```", "", sec, flags=re.S)
+                    nums = [int(x) for x in re.findall(r"^(?:\*\*)?(\d+)\.(?:\*\*)?\s+", sec_nc, re.M)]
+                    ans_qs[int(m_ch.group(1))] = len(nums)
+
+    if chap_qs and ans_qs:
+        for ch, q_cnt in sorted(chap_qs.items()):
+            a_cnt = ans_qs.get(ch)
+            if a_cnt is not None and q_cnt != a_cnt:
+                print(f"{book}: WARNING Chapter {ch} has {q_cnt} review questions but {a_cnt} answers")
+
+
 def build(book):
     folder = os.path.join(BOOKS_DIR, book)
     files = sorted(glob.glob(os.path.join(folder, "src", "*.md")))
@@ -157,6 +239,7 @@ def build(book):
         first = open(f, encoding="utf-8").readline()
         if not first.startswith("# "):
             print(f"{book}: WARNING {os.path.basename(f)} does not start with a '# ' heading")
+    check_sources(book, files)
     os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
     out = os.path.join(ROOT, "dist", output_name(book))
     cmd = ["pandoc", "-f", "markdown-smart", "-t", "epub3",
@@ -178,6 +261,8 @@ def build(book):
     if r.stderr.strip():
         print(r.stderr.strip())
     wrap_code(out)
+    if not validate_epub(book, out):
+        return False
     words = sum(len(open(f, encoding="utf-8").read().split()) for f in files)
     print(f"{book}: {len(files)} files, ~{words:,} words -> dist/{os.path.basename(out)}")
     return True
