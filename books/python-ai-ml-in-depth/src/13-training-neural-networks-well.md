@@ -4,7 +4,7 @@ The training loop of Chapter 11 works on a toy. Real training needs data feeding
 
 ## Datasets and DataLoaders
 
-A **`Dataset`** answers two questions: how many samples are there, and what is sample `i`?
+A **`Dataset`** answers two questions: how many samples are there, and what is sample `i`? Save this as `toy.py`:
 
 <!-- file: toy.py -->
 ```python
@@ -69,6 +69,7 @@ print(len(train), len(val))
 If loading a sample is slow (decoding images, reading files), worker processes load batches in the background:
 
 ```python
+import torch
 from torch.utils.data import DataLoader
 
 from toy import Squares
@@ -79,7 +80,7 @@ def main():
         batch_size=4,
         num_workers=2,
         persistent_workers=True,
-        pin_memory=True,
+        pin_memory=torch.cuda.is_available(),
     )
     print(sum(len(x) for x, _ in loader))
 
@@ -94,6 +95,8 @@ if __name__ == "__main__":
 On Windows (and macOS) each worker is a **new process that imports your script**. Without the `if __name__ == "__main__":` guard the workers would start the training again, endlessly, and you get an error about `freeze_support`. Dataset classes must be importable, so define them in a module, not inside a function.
 
 `persistent_workers` keeps them alive between epochs, which matters on Windows where starting them is slow. `pin_memory` speeds up the copy to the GPU, used with `.to(device, non_blocking=True)`. For small data already in memory, `num_workers=0` is fastest.
+
+> **Coming from JS/TS.** The nearest thing to these workers is Node's `worker_threads`, where the worker file also runs from the top. There the guard is `isMainThread`; here it is `if __name__ == "__main__":`.
 
 ## Optimizers
 
@@ -287,15 +290,21 @@ from torch import nn
 
 model = nn.Linear(2, 1)
 opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
+sched = torch.optim.lr_scheduler.StepLR(opt, step_size=5)
 
 torch.save(
-    {"epoch": 3, "model": model.state_dict(),
-     "optimizer": opt.state_dict()},
+    {
+        "epoch": 3,
+        "model": model.state_dict(),
+        "optimizer": opt.state_dict(),
+        "scheduler": sched.state_dict(),
+    },
     "checkpoint.pt",
 )
 ckpt = torch.load("checkpoint.pt", weights_only=True)
 model.load_state_dict(ckpt["model"])
 opt.load_state_dict(ckpt["optimizer"])
+sched.load_state_dict(ckpt["scheduler"])
 print("resuming after epoch", ckpt["epoch"])
 ```
 
@@ -307,7 +316,7 @@ Without the optimizer state, momentum and step sizes restart and the loss jumps.
 
 ## A complete loop
 
-Everything together, on the digits data, with a validation set, AdamW, a one-cycle schedule, clipping, early stopping and the best model restored. This runs in seconds on either device.
+Everything together, on the digits data, with a validation set, AdamW, a one-cycle schedule, clipping, early stopping and the best model restored. This runs in seconds on either device. Save this as `train_digits.py`:
 
 <!-- file: train_digits.py -->
 ```python
@@ -373,13 +382,17 @@ for epoch in range(epochs):
     val_loss, val_acc = evaluate(val_set)
     if val_loss < best - 1e-4:
         best, bad = val_loss, 0
-        best_state = copy.deepcopy(model.state_dict())
+        best_state = {
+            k: v.detach().cpu().clone()
+            for k, v in model.state_dict().items()
+        }
     else:
         bad += 1
     if bad >= 8:
         break
 
-model.load_state_dict(best_state)
+if best_state is not None:
+    model.load_state_dict(best_state)
 test_loss, test_acc = evaluate(test_set)
 print(f"epochs run: {epoch + 1}")
 print(f"test accuracy: {test_acc:.2f}")
@@ -452,7 +465,9 @@ A **`nan` loss** usually means a learning rate too high, a `log` of zero, or bad
 model = torch.compile(model)
 ```
 
-It needs a supported compiler toolchain on the machine, and gains are largest for large models and fixed shapes. Changing batch shapes causes recompilation. Get the code right first and then measure whether it helps. When saving, save the original module's `state_dict`.
+It needs a supported compiler toolchain on the machine, and gains are largest for large models and fixed shapes. Changing batch shapes causes recompilation. Get the code right first and then measure whether it helps. When saving, save the original module's `state_dict` (`model._orig_mod.state_dict()`).
+
+When the batch you want does not fit in GPU memory, use **gradient accumulation**: call `backward()` on several small batches, each loss divided by their number, and only then `opt.step()` and `opt.zero_grad()`. The gradients add up to those of one large batch.
 
 ## Tabular data: a caution
 

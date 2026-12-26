@@ -421,15 +421,14 @@ size = units.case_when([
     (units >= 10, "large"),
     (units >= 6, "medium"),
 ])
-print(size.tolist())
+print(size.tolist()[:6])
 ```
 
 ```text
-['large', 'medium', nan, 4.0, 'medium', 'large',
- 'large', 'medium']
+['large', 'medium', nan, 4.0, 'medium', 'large']
 ```
 
-A value that matches no condition keeps its original value—here mixing float `4.0` with strings turns the Series into `dtype: object`—so finish with a catch-all condition when you want every row labelled with a consistent string dtype.
+A value that matches no condition keeps its original value, here the number `4.0` among strings, so finish with a catch-all condition when you want every row labelled.
 
 ## Grouping and aggregating
 

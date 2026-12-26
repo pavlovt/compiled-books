@@ -189,7 +189,7 @@ explicit = true
 
 Add the `dl` line to the `[dependency-groups]` table you already have; a TOML table may only appear once. Then run `uv sync --group dl`.
 
-To avoid typing the flags every day, list your defaults in `pyproject.toml` *after* all groups (including `dl` and `dev`) are defined—leaving `"dev"` out would silently stop `uv sync` from installing `pytest`:
+To avoid typing the flags every day, list your defaults in `pyproject.toml` once all the groups exist. Include `dev`: this list replaces the default, which is `dev` alone.
 
 ```toml
 [tool.uv]
@@ -541,7 +541,7 @@ print(model.predict_proba(one).round(3))
 
 Note the slice. `X_test[0]` would be a one-dimensional array of 30 numbers, and `predict` rejects it, because it expects a table even when the table has one row.
 
-Importing `first_model` runs that file, so the training prints its lines again first. A real project saves the fitted pipeline to disk instead, which Chapter 6 covers. (Also note that a global `seed_everything` helper does not affect explicit `np.random.default_rng(...)` generators, which carry their own seeds.)
+Importing `first_model` runs that file, so the training prints its lines again first. A real project saves the fitted pipeline to disk instead, which Chapter 6 covers.
 
 ### What the number does not tell you
 

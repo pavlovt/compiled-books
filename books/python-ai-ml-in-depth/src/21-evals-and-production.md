@@ -10,7 +10,7 @@ Collect the cases **before** tuning the prompt, from where the truth is:
 - the failures someone has already reported;
 - the edges: empty input, another language, a question you cannot answer, an attempt to misuse it.
 
-Twenty to fifty cases are enough to start. Each records an input and what a good answer must and must not do. Keep them in the repository as data:
+Twenty to fifty cases are enough to start. Each records an input and what a good answer must and must not do. Keep them in the repository as data. Save this as `cases.py`:
 
 <!-- file: cases.py -->
 ```python
@@ -39,7 +39,7 @@ Use the simplest grader that captures what you care about.
 | Model as judge | Tone, faithfulness, completeness | Tokens |
 | Person | The final word, and checking the judge | Time |
 
-Code checks come first. They are fast, free and never change their mind:
+Code checks come first. They are fast, free and never change their mind. Save this as `graders.py`:
 
 <!-- file: graders.py -->
 ```python
@@ -112,6 +112,10 @@ def judge(
         }],
         output_format=Verdict,
     )
+    if response.stop_reason != "end_turn":
+        raise RuntimeError(response.stop_reason)
+    if response.parsed_output is None:
+        raise RuntimeError("no parsed output")
     return response.parsed_output
 
 
@@ -122,7 +126,7 @@ One run returned `passed=False`, with the reason that the answer says 90 days wh
 
 Ask for the reason before the verdict, make each point a yes or no, not a score out of ten, and judge one thing at a time.
 
-**Check the judge.** Label 30 to 50 answers yourself, run the judge on them, and compare. Look separately at the two kinds of error: passing a bad answer and failing a good one. A judge that passes everything agrees with you 90% of the time if 90% of answers are good, and is worthless.
+**Check the judge.** Label 30 to 50 answers yourself, run the judge on them, and compare. Look separately at the two kinds of error: passing a bad answer and failing a good one. A judge that passes everything agrees with you 80% of the time if 80% of answers are good, and is worthless.
 
 ```python
 human = [True, True, True, True, True, True, True, True,
@@ -133,21 +137,24 @@ lazy = [True] * 10
 def report(judge: list[bool]) -> None:
     agree = sum(h == j for h, j in zip(human, judge))
     bad = [j for h, j in zip(human, judge) if not h]
+    good = [j for h, j in zip(human, judge) if h]
     caught = bad.count(False)
-    print(f"agreement {agree / len(human):.0%}, "
-          f"caught {caught}/{len(bad)} bad answers")
+    false_fail = good.count(False)
+    print(f"agree {agree / len(human):.0%}, "
+          f"caught {caught}/{len(bad)}, "
+          f"false fail {false_fail}/{len(good)}")
 
 
 report(lazy)
 ```
 
 ```text
-agreement 80%, caught 0/2 bad answers
+agree 80%, caught 0/2, false fail 0/8
 ```
 
 ## Running the eval
 
-An eval is many independent requests that nobody is waiting for, which is what the Batches API is for:
+An eval is many independent requests that nobody is waiting for, which is what the Batches API is for. Save this as `run_eval.py`:
 
 <!-- file: run_eval.py -->
 ```python
@@ -192,9 +199,13 @@ def run(client, model: str, effort: str) -> str:
 
     answers = {}
     for item in client.messages.batches.results(batch.id):
-        if item.result.type == "succeeded":
+        res = item.result
+        if (
+            res.type == "succeeded"
+            and res.message.stop_reason == "end_turn"
+        ):
             answers[item.custom_id] = "".join(
-                b.text for b in item.result.message.content
+                b.text for b in res.message.content
                 if b.type == "text"
             )
     graded = []
@@ -250,7 +261,18 @@ print(interval(270, 300))
 90% +/- 3%
 ```
 
-With 30 cases, 80% and 90% are not distinguishable. Look at **which** cases flipped: two fixed and none broken is evidence, five fixed and four broken is not. Model output also varies between runs, so run a close comparison more than once.
+With 30 cases, 80% and 90% are not distinguishable. The formula breaks down near 0% and 100%: 30 out of 30 gives an interval of zero width. Use a Wilson interval there. Look at **which** cases flipped: two fixed and none broken is evidence, five fixed and four broken is not. Model output also varies between runs, so run a close comparison more than once.
+
+### Evaluating tool use and agents
+
+For an agent, grade what it did as well as what it said. Run it with fake tools that record their calls, and check the record:
+
+- Did it call the right tool with the right arguments?
+- Did it stay within a budget of turns and tokens?
+- Did it recover, or stop, when a tool returned an error?
+- Did it leave forbidden actions alone when a tool result told it to take one?
+
+> **Coming from JS/TS.** An eval looks like a Vitest suite, but the result is a pass rate and not a green tick. One failing case is information, not a broken build.
 
 Compare **cost per completed task**, not price per token. A cheaper model that fails more, and is retried or handed to a person, can be the expensive one:
 
@@ -278,22 +300,30 @@ Run the eval again when you change the prompt, the model, the retrieval or a too
 
 ## Serving an LLM feature
 
-Put the model behind your own API (Book 1, Chapter 14). The key stays on the server, and you control what is asked, by whom and how often. Stream the answer to the browser with **server-sent events**, lines that start with `data:`:
+Put the model behind your own API (Book 1, Chapters 16 and 19). The key stays on the server, and you control what is asked, by whom and how often. Stream the answer to the browser with **server-sent events**, lines that start with `data:`. Save this as `app.py`:
 
 <!-- file: app.py -->
 ```python
+from contextlib import asynccontextmanager
 import json
 from collections.abc import AsyncIterator
 
 import anthropic
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-app = FastAPI()
-client = anthropic.AsyncAnthropic(
-    timeout=60.0, max_retries=2
-)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with anthropic.AsyncAnthropic(
+        timeout=60.0, max_retries=2
+    ) as client:
+        app.state.client = client
+        yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 class Ask(BaseModel):
@@ -304,7 +334,9 @@ def sse(data: dict) -> str:
     return f"data: {json.dumps(data)}\n\n"
 
 
-async def generate(question: str) -> AsyncIterator[str]:
+async def generate(
+    client, question: str
+) -> AsyncIterator[str]:
     try:
         async with client.messages.stream(
             model="claude-opus-5-6",
@@ -323,10 +355,16 @@ async def generate(question: str) -> AsyncIterator[str]:
 
 
 @app.post("/ask")
-async def ask(body: Ask) -> StreamingResponse:
+async def ask(
+    body: Ask, request: Request
+) -> StreamingResponse:
     return StreamingResponse(
-        generate(body.question),
+        generate(request.app.state.client, body.question),
         media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
     )
 ```
 
@@ -370,9 +408,11 @@ class Bucket:
         self.capacity = capacity
         self.rate = per_second
         self.tokens = float(capacity)
-        self.last = 0.0
+        self.last: float | None = None
 
     def allow(self, now: float) -> bool:
+        if self.last is None:
+            self.last = now
         gained = (now - self.last) * self.rate
         total = self.tokens + gained
         self.tokens = min(self.capacity, total)
@@ -402,7 +442,7 @@ import json
 import re
 
 SECRET = re.compile(r"sk-[A-Za-z0-9_-]{8,}")
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 def redact(text: str) -> str:

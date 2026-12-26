@@ -1,6 +1,6 @@
 # Agents
 
-An **agent** is a model that works towards a goal by choosing its own actions: it calls a tool, reads the result, and decides what to do next, until it is done. You saw the engine in Chapter 16, the tool loop. This chapter is about when to use it, who runs it, how to connect it to tools, and how to keep it from doing damage.
+An **agent** is a model that works towards a goal by choosing its own actions: it calls a tool, reads the result, and decides what to do next, until it is done. You saw the engine in Chapter 17, the tool loop. This chapter is about when to use it, who runs it, how to connect it to tools, and how to keep it from doing damage.
 
 ## Agent or workflow?
 
@@ -52,7 +52,7 @@ Two things have to exist: the **harness**, which is the loop with its context ma
 | Claude Agent SDK | A prompt and options | The SDK, with built-in tools | Your machine |
 | Managed Agents | A configuration | Anthropic | Anthropic's sandbox, or yours |
 
-The first two are Chapter 16's. Choose the manual loop when you must control each step.
+The first two are Chapter 17's. Choose the manual loop when you must control each step.
 
 ### Approval in the loop
 
@@ -65,7 +65,7 @@ LIMIT = 50.0
 
 
 def approved(amount: float) -> bool:
-    return amount <= LIMIT  # or ask a person
+    return 0 < amount <= LIMIT  # or ask a person
 
 
 @beta_tool
@@ -90,7 +90,7 @@ Refunded 20.0 EUR on A-1.
 Declined: 900.0 EUR needs a manager.
 ```
 
-The check is inside the function, so it holds however the model was persuaded and whichever loop calls the tool. A rule in the system prompt is a request; this is a guarantee.
+The check is inside the function, so it holds however the model was persuaded and whichever loop calls the tool. A rule in the system prompt is a request; this is a guarantee. A real one also needs a limit on the total per order, or eighteen refunds of 50 EUR get past it.
 
 ### The Claude Agent SDK
 
@@ -204,7 +204,7 @@ Create the agent and environment once and keep their IDs; do not make new ones o
 
 ## MCP: tools as a service
 
-The **Model Context Protocol**, **MCP**, is a standard way to offer tools to any AI application. You write the tools once, as an **MCP server**; Claude Code, the Claude apps, editors and your own agents can all use them. With the `mcp` package, a server is a few decorated functions:
+The **Model Context Protocol**, **MCP**, is a standard way to offer tools to any AI application. You write the tools once, as an **MCP server**; Claude Code, the Claude apps, editors and your own agents can all use them. With the `mcp` package, a server is a few decorated functions. Save this as `orders_server.py`:
 
 <!-- file: orders_server.py -->
 ```python
@@ -305,7 +305,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-A real deployment starts the server as a subprocess (stdio) or reaches it over HTTP. An MCP server runs with the rights of whoever started it. Install other people's servers with the care you give any dependency, and remember that their tool descriptions and results go into your model's context.
+A real deployment starts the server as a subprocess (stdio) or reaches it over HTTP. Never `print` in a stdio server: stdout carries the protocol, so log to stderr. An MCP server runs with the rights of whoever started it. Install other people's servers with the care you give any dependency, and remember that their tool descriptions and results go into your model's context.
 
 ## Context management
 
@@ -349,7 +349,7 @@ messages.append(
 )
 ```
 
-With compaction you must append the whole `content`, because it holds the summary block that the next request needs. Both features do nothing until the input is large.
+With compaction you must append the whole `content`, because it holds the summary block that the next request needs. Both features do nothing until the input is large. Context editing changes earlier messages, so the prompt cache is lost from the edited point on.
 
 The SDK ships a memory tool backed by a local folder, which rejects paths outside it:
 
@@ -392,22 +392,26 @@ The dangerous mix is all three of: **private data**, **untrusted content** and *
 
 ```python
 READ_ONLY = {"search_docs", "order_status"}
+ALLOWED_WRITES = {"add_note"}
 NEEDS_HUMAN = {"refund", "send_email"}
+ALL_TOOLS = READ_ONLY | ALLOWED_WRITES | NEEDS_HUMAN
 
 
 def gate(tool: str, saw_untrusted: bool) -> str:
+    if tool not in ALL_TOOLS:
+        return "deny"
     if tool in READ_ONLY:
         return "run"
     if tool in NEEDS_HUMAN or saw_untrusted:
         return "ask"
-    return "deny"
+    return "run"
 
 
 for tool, untrusted in [
     ("order_status", True),
     ("refund", False),
     ("add_note", True),
-    ("drop_table", False),
+    ("drop_table", True),
 ]:
     print(tool, gate(tool, untrusted))
 ```
@@ -419,7 +423,7 @@ add_note ask
 drop_table deny
 ```
 
-Unknown tools are denied by default, which is the safe way round.
+Unknown tools are denied before anything else is checked, which is the safe way round.
 
 ## Cost and latency
 

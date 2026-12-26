@@ -22,7 +22,7 @@ def report(model):
           f"test {model.score(X_test, y_test):.3f}")
 ```
 
-> **Coming from JS/TS.** Think of scikit-learn model families as interchangeable implementations of one strategy interface (`fit` / `predict` / `score`). One naming quirk: **logistic regression** is a *classifier*, not a regressor—for 3+ classes (**multiclass**), `predict_proba` returns shape `(n_samples, n_classes)`, one probability per class.
+> **Coming from JS/TS.** The model classes behave like implementations of one TypeScript interface with `fit`, `predict` and `score`, which is why `report` can take any of them. No `implements` clause says so: it is duck typing, checked only when the method is called.
 
 ## Linear models
 
@@ -369,7 +369,7 @@ for model in (
           f"{seconds:5.1f} s")
 ```
 
-Their accuracy is usually close (on an RTX 3060 / desktop CPU, all three finish in roughly a second to a few seconds with accuracy around 0.90–0.96). Start with the one built in; switch when you need a feature or speed that another offers. Differences from better features are far larger than differences between libraries.
+Their accuracy is usually close. Start with the one built in; switch when you need a feature or speed that another offers. Differences from better features are far larger than differences between libraries.
 
 ### Missing values and categories
 
@@ -389,7 +389,7 @@ y = [200, 150, 260, 210] * 25
 model = HistGradientBoostingRegressor(
     categorical_features="from_dtype", random_state=0
 ).fit(X, y)
-print(model.predict(X.head(4)).round(0))  # API shape demo
+print(model.predict(X.head(4)).round(0))
 ```
 
 ```text

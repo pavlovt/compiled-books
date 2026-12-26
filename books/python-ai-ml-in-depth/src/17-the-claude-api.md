@@ -65,13 +65,17 @@ history: list[anthropic.types.MessageParam] = []
 
 
 def ask(text: str) -> str:
-    history.append({"role": "user", "content": text})
+    candidate = [
+        *history,
+        {"role": "user", "content": text},
+    ]
     response = client.messages.create(
         model="claude-opus-5-6",
         max_tokens=2000,
         system=SYSTEM,
-        messages=history,
+        messages=candidate,
     )
+    history.append({"role": "user", "content": text})
     history.append(
         {"role": "assistant", "content": response.content}
     )
@@ -304,7 +308,7 @@ The SDK is built on `httpx2`, so custom transports and timeout objects must come
 
 ## Async
 
-For many requests at once, use `AsyncAnthropic` with the tools from Book 1's asyncio chapter:
+For many requests at once, use `AsyncAnthropic` with the asyncio tools of Book 1, Chapter 14:
 
 ```python
 import asyncio
@@ -519,6 +523,7 @@ fig, ax = plt.subplots(figsize=(4, 3))
 ax.bar(["Q1", "Q2", "Q3"], [12, 30, 21])
 buffer = io.BytesIO()
 fig.savefig(buffer, format="png")
+plt.close(fig)
 data = base64.standard_b64encode(buffer.getvalue()).decode()
 
 client = anthropic.Anthropic()
@@ -540,7 +545,9 @@ response = client.messages.create(
         ],
     }],
 )
-print(response.content[-1])
+print("".join(
+    b.text for b in response.content if b.type == "text"
+))
 ```
 
 A large image costs a few thousand input tokens, so resize before sending if the detail does not matter. For a PDF, use `"type": "document"` with `"media_type": "application/pdf"`; the model sees both the text and the pages. A request is limited to 32 MB and 600 pages.
@@ -562,6 +569,7 @@ fig = plt.figure()
 fig.text(0.1, 0.5, "Invoice 17: total 420 EUR")
 buffer = io.BytesIO()
 fig.savefig(buffer, format="pdf")
+plt.close(fig)
 
 client = anthropic.Anthropic()
 uploaded = client.files.upload(
@@ -571,24 +579,33 @@ uploaded = client.files.upload(
         "application/pdf",
     )
 )
-response = client.messages.create(
-    model="claude-opus-5-6",
-    max_tokens=1000,
-    messages=[{
-        "role": "user",
-        "content": [
-            {
-                "type": "document",
-                "source": {
-                    "type": "file",
-                    "file_id": uploaded.id,
+try:
+    response = client.messages.create(
+        model="claude-opus-5-6",
+        max_tokens=1000,
+        messages=[{
+            "role": "user",
+            "content": [
+                {
+                    "type": "document",
+                    "source": {
+                        "type": "file",
+                        "file_id": uploaded.id,
+                    },
                 },
-            },
-            {"type": "text", "text": "What is the total?"},
-        ],
-    }],
-)
-print(response.content[-1])
+                {
+                    "type": "text",
+                    "text": "What is the total?",
+                },
+            ],
+        }],
+    )
+    print("".join(
+        b.text for b in response.content
+        if b.type == "text"
+    ))
+finally:
+    client.files.delete(uploaded.id)
 ```
 
 The file stays on Anthropic's servers until you delete it with `client.files.delete(uploaded.id)`, so treat it as stored data. The upload does not make the question cheaper: the document's tokens are billed on every request that uses it, unless they are cached.

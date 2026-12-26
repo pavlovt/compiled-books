@@ -106,7 +106,10 @@ def attention(Q, K, V, causal=False):
     if causal:
         T = scores.shape[-1]
         mask = torch.triu(
-            torch.ones(T, T, dtype=torch.bool), diagonal=1
+            torch.ones(
+                T, T, dtype=torch.bool, device=Q.device
+            ),
+            diagonal=1,
         )
         scores = scores.masked_fill(mask, float("-inf"))
     weights = F.softmax(scores, dim=-1)
@@ -167,9 +170,11 @@ A block has two parts, each with a **residual connection** (the input is added t
 
 A model is an embedding, a stack of such blocks and a final linear layer that gives a score for every token in the vocabulary. This is the whole design of a GPT-style language model.
 
+**Encoder** models, such as DistilBERT in Chapter 15, leave out the causal mask, so each token reads in both directions; they are used to classify and to embed text. **Decoder** models, such as GPT, keep the mask and generate from left to right. When generating, a decoder stores the keys and values of earlier tokens in a **KV cache** instead of computing them again for every new token.
+
 ## A tiny language model
 
-We train one on characters. To stay self-contained, its corpus is the source code of a few modules of the standard library.
+We train one on characters. To stay self-contained, its corpus is the source code of a few modules of the standard library. Save this as `tiny_gpt.py`:
 
 <!-- file: tiny_gpt.py -->
 ```python
@@ -236,14 +241,17 @@ class GPT(nn.Module):
         self.blocks = nn.Sequential(
             *[Block() for _ in range(LAYERS)]
         )
+        self.ln_f = nn.LayerNorm(DIM)
         self.head = nn.Linear(DIM, len(chars))
 
     def forward(self, idx):
         T = idx.shape[1]
         pos = torch.arange(T, device=idx.device)
         x = self.tok(idx) + self.pos(pos)
-        return self.head(self.blocks(x))
+        return self.head(self.ln_f(self.blocks(x)))
 ```
+
+Save the training script as `train_gpt.py`:
 
 <!-- file: train_gpt.py -->
 ```python
@@ -271,6 +279,7 @@ for step in range(STEPS + 1):
 
 @torch.inference_mode()
 def generate(prompt, n, temperature=0.8):
+    model.eval()
     idx = torch.tensor(
         [[to_id[c] for c in prompt]], device=device
     )
@@ -279,7 +288,7 @@ def generate(prompt, n, temperature=0.8):
         probs = (logits / temperature).softmax(-1)
         nxt = torch.multinomial(probs, 1)
         idx = torch.cat([idx, nxt[None]], dim=1)
-    return "".join(chars[i] for i in idx[0])
+    return "".join(chars[i] for i in idx[0].tolist())
 
 print(sum(p.numel() for p in model.parameters()))
 print(generate("def parse", 200))
@@ -293,16 +302,16 @@ import train_gpt  # noqa: F401
 On the RTX 3060, in well under a minute (the sample is cut short):
 
 ```text
-step     0 loss 4.96
-step   500 loss 1.01
+step     0 loss 4.76
+step   500 loss 1.04
 step  1000 loss 0.59
-step  1500 loss 0.54
-833887
-def parse_float is not None:
-            lines.append(prefix)
-            root.prev = 1
+step  1500 loss 0.55
+834143
+def parsers.from an iterable.
+                        d moption_strings.append(mapping)
+                     return help
 
-    # if pass
+            # set the default is not option_string, use that
 ```
 
 The output looks like Python seen from across a room: keywords, indentation, brackets and names in plausible places, no meaning. The model was never told any rule of the language. It learned them from the single task of predicting the next character.

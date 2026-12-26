@@ -252,7 +252,7 @@ joblib.dump(
 )
 ```
 
-The file holds the model **and** what is needed to interpret it. Then the service—save this as `service.py`:
+The file holds the model **and** what is needed to interpret it. Then the service, `service.py`:
 
 <!-- file: service.py -->
 ```python
@@ -332,8 +332,7 @@ with TestClient(app) as client:
 ```
 
 ```text
-200 {'label': 'setosa', 'probability': 0.985,
-     'model_version': '2026-12-01'}
+200 {'label': 'setosa', 'probability': 0.985, 'model_version': '2026-12-01'}
 422 ['body', 0, 'petal_width']
 ```
 
@@ -341,7 +340,7 @@ Run it for real with `uv run fastapi run service.py`. Several details matter:
 
 - The model is loaded in **lifespan**, not per request.
 - The route is a plain `def`. Prediction is CPU work, and FastAPI runs such routes in a thread pool, so the event loop keeps serving. An `async def` route that calls `predict` would block everyone.
-- The endpoint takes a **list**: one call on 100 rows is far cheaper than 100 calls on one. Limit the list length in production.
+- The endpoint takes a **list**: one call on 100 rows is far cheaper than 100 calls on one. `Body` limits its length: an empty list gets a 422 instead of crashing the model, and nobody can send a million rows.
 - `extra="forbid"` rejects misspelled fields instead of ignoring them.
 - Responses carry the **model version**, so a bad prediction can be traced.
 
@@ -349,7 +348,7 @@ Column order is a contract. Here the field order of `Flower` matches the trainin
 
 ### Running several copies
 
-Each server worker process loads its own model, so memory is multiplied by the number of workers. Use a few workers for a small model, and watch memory for a large one (also set `OMP_NUM_THREADS=1` and avoid `n_jobs=-1` inside multi-worker FastAPI so OpenMP/joblib threads do not oversubscribe CPU cores). In a container, put the model file in the image or download it at start-up by version, never "the latest" without recording which. For categorical drift alongside numeric checks (`ks_2samp`), track unseen-category rates and population stability index (PSI) or chi-square statistics.
+Each server worker process loads its own model, so memory is multiplied by the number of workers. Use a few workers for a small model, and watch memory for a large one. Set `OMP_NUM_THREADS=1` when you run several workers, or each one starts a thread per core and they compete. In a container, put the model file in the image or download it at start-up by version, never "the latest" without recording which.
 
 > **Coming from JS/TS.** Calling a Python model from a Node service is usually done this way, over HTTP. Formats such as ONNX let a model run inside other runtimes, when one network hop is too much.
 

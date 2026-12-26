@@ -21,13 +21,14 @@ A **pipeline** bundles the tokenizer, the model and the post-processing:
 
 <!-- approx -->
 ```python
+import torch
 from transformers import pipeline
 
 clf = pipeline(
     "text-classification",
     model="distilbert/"
     "distilbert-base-uncased-finetuned-sst-2-english",
-    device=0,  # first GPU; -1 for CPU
+    device=0 if torch.cuda.is_available() else -1,
 )
 for r in clf(["A wonderful film.", "I want my money back."]):
     print(r["label"], round(r["score"], 3))
@@ -38,7 +39,9 @@ POSITIVE 1.0
 NEGATIVE 0.999
 ```
 
-`device=0` uses the first GPU. Other tasks include `token-classification` (finding names), `question-answering`, `fill-mask`, `automatic-speech-recognition` and `image-classification`. Pass a list and `batch_size` to process many inputs efficiently.
+`device=0` uses the first GPU (`-1` runs on CPU). Other tasks include `token-classification` (finding names), `question-answering`, `fill-mask`, `automatic-speech-recognition` and `image-classification`. Pass a list and `batch_size` to process many inputs efficiently.
+
+> **Coming from JS/TS.** The Hugging Face Hub is the npm of models and datasets, without a lock file: `from_pretrained` fetches the latest version unless you pin a commit with `revision=`.
 
 <!-- approx -->
 ```python
@@ -125,7 +128,7 @@ The same pattern with `AutoModel` returns the hidden states, and `AutoModelForCa
 
 ## Datasets
 
-`datasets` downloads and processes data with a memory-mapped, cached format:
+`datasets` downloads and processes data with a memory-mapped, cached format. Save this as `reviews.py`:
 
 <!-- file: reviews.py -->
 ```python
@@ -190,7 +193,7 @@ For huge data, `load_dataset(..., streaming=True)` gives an iterator that downlo
 
 ## Fine-tuning a classifier
 
-We fine-tune DistilBERT, a small encoder, to classify movie reviews. The `Trainer` provides the training loop with evaluation, mixed precision, checkpoints and logging; `accelerate` underneath handles devices.
+We fine-tune DistilBERT, a small encoder, to classify movie reviews. The `Trainer` provides the training loop with evaluation, mixed precision, checkpoints and logging; `accelerate` underneath handles devices. Save this as `finetune.py`:
 
 <!-- file: finetune.py -->
 ```python
@@ -217,11 +220,14 @@ def encode(batch):
 data = ds.map(encode, batched=True)
 gpu = torch.cuda.is_available()
 if not gpu:  # a smaller run on a CPU
-    small = data["train"].shuffle(0)
+    small = data["train"].shuffle(seed=0)
     data["train"] = small.select(range(800))
 
+id2label = {0: "neg", 1: "pos"}
+label2id = {"neg": 0, "pos": 1}
 model = AutoModelForSequenceClassification.from_pretrained(
-    NAME, num_labels=2
+    NAME, num_labels=2,
+    id2label=id2label, label2id=label2id,
 )
 
 def metrics(pred):
@@ -238,7 +244,7 @@ args = TrainingArguments(
     eval_strategy="epoch",
     save_strategy="no",
     logging_strategy="no",
-    bf16=gpu,
+    bf16=torch.cuda.is_bf16_supported(),
     report_to="none",
 )
 trainer = Trainer(
@@ -285,7 +291,7 @@ If you run out of memory, in order: smaller batch size; shorter `max_length`; `b
 
 ## LoRA
 
-A large model has too many parameters to fine-tune on one consumer GPU. **LoRA** (low-rank adaptation) freezes them all and adds two small matrices beside some layers. Only those are trained, here about 1% of the total, and the result is a small file of adapters that sits on top of the unchanged base model. The `peft` library does this.
+A large model has too many parameters to fine-tune on one consumer GPU. **LoRA** (low-rank adaptation) freezes them all and adds two small matrices beside some layers. Only those are trained, here about 1% of the total, and the result is a small file of adapters that sits on top of the unchanged base model. The `peft` library does this. Save this as `lora.py`:
 
 <!-- file: lora.py -->
 ```python
@@ -318,7 +324,7 @@ trainable params: 739,586 || all params: 67,694,596
     || trainable%: 1.0925
 ```
 
-`r` is the rank of the added matrices, and `target_modules` names the layers to adapt, which depend on the architecture (`q_lin` and `v_lin` are DistilBERT's query and value projections). The model trains with the same `Trainer`. `model.save_pretrained("adapters")` writes only the adapter and the new head, a few megabytes. **QLoRA** also loads the base model in 4 bits, so that models of several billion parameters can be adapted on a 12 GB card.
+`r` is the rank of the added matrices, and `target_modules` names the layers to adapt, which depend on the architecture (`q_lin` and `v_lin` are DistilBERT's query and value projections). The model trains with the same `Trainer`. `model.save_pretrained("adapters")` writes a small directory (`adapter_model.safetensors` and `adapter_config.json`) holding only the adapter and the new head; reload it later with `PeftModel.from_pretrained(base, "adapters")` (or fold it back into the base weights with `merge_and_unload()`). **QLoRA** also loads the base model in 4 bits, so that models of several billion parameters can be adapted on a 12 GB card.
 
 ## Fine-tune or call an API?
 
@@ -335,7 +341,8 @@ Work through it in order: write a prompt and measure it on an eval set (Chapter 
 
 ## Saving and serving
 
-```text
+<!-- norun -->
+```python
 model.save_pretrained("my-model")
 tokenizer.save_pretrained("my-model")
 ```
@@ -388,7 +395,7 @@ The folder loads with `from_pretrained("my-model")`. Serve it from FastAPI exact
 12. What does `DataCollatorWithPadding` save?
 13. Name three remedies for running out of GPU memory.
 14. What does LoRA train?
-15. What is in the file `save_pretrained` writes for a LoRA model?
+15. What does `save_pretrained` write for a LoRA model?
 16. What does `r` set?
 17. When would a local model beat an API?
 18. What should you try before fine-tuning?

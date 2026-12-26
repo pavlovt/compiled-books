@@ -398,7 +398,7 @@ If a model cannot beat the seasonal naive forecast, it has no value.
 
 ### Lag features
 
-A forecast becomes ordinary regression once the past is written into columns. Save this as `features.py` (for a linear model, prefer one-hot or sin/cos encoding for `weekday` and `month` instead of raw integers):
+A forecast becomes ordinary regression once the past is written into columns. Save this as `features.py`:
 
 <!-- file: features.py -->
 ```python
@@ -491,8 +491,6 @@ More features are not always better: noise invites overfitting and costs time. R
 **A feature that will not exist in production**, such as a field filled in later.
 
 **Training/serving skew:** the service computes the feature differently from the notebook. Share one function.
-
-> **Coming from JS/TS.** Feature engineering is where sharing pure transformation functions pays off just like sharing validation schemas (Zod/Pydantic) between a TypeScript frontend and backend: compute features once inside the pipeline so training and serving cannot drift apart.
 
 **Rolling windows that include the present.**
 

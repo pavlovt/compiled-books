@@ -231,7 +231,7 @@ print(ordinal.transform(new).ravel())
 
 A **pipeline** chains transformers and ends in a model. Calling `fit` fits each step on the output of the previous one; `predict` transforms and then predicts.
 
-A real table has both kinds of column, so `ColumnTransformer` routes each group to its own preprocessing (tip: `make_column_selector(dtype_include=...)` selects columns by dtype automatically, and `.set_output(transform="pandas")` preserves column names through a pipeline). Save this as `titanic.py`:
+A real table has both kinds of column, so `ColumnTransformer` routes each group to its own preprocessing. Save this as `titanic.py`:
 
 <!-- file: titanic.py -->
 ```python

@@ -40,7 +40,7 @@ The pipeline has two halves:
 
 A **chunk** is the unit you retrieve. Too large, and one vector must describe many topics, and you pay for text you do not need. Too small, and a chunk loses the context that gives it meaning. A few hundred words is a reasonable start.
 
-Split along the document's own structure, headings and paragraphs, not every N characters:
+Split along the document's own structure, headings and paragraphs, not every N characters. Save this as `chunking.py`:
 
 <!-- file: chunking.py -->
 ```python
@@ -53,7 +53,9 @@ def chunks(text: str, limit: int = 40) -> list[str]:
     def flush() -> None:
         if buffer:
             body = " ".join(buffer)
-            out.append(f"{heading}: {body}")
+            out.append(
+                f"{heading}: {body}" if heading else body
+            )
             buffer.clear()
 
     for block in text.split("\n\n"):
@@ -99,7 +101,7 @@ Store with each chunk where it came from: file, heading, date, who may read it. 
 
 An **embedding** (Chapter 14) maps text to a vector, so that texts with similar meaning are close. The Claude API has no embeddings endpoint. Use a local model from sentence-transformers, which is free and keeps the documents on your machine.
 
-Here is a small knowledge base that the rest of the chapter uses:
+Here is a small knowledge base that the rest of the chapter uses. Save it as `kb.py`:
 
 <!-- file: kb.py -->
 ```python
@@ -122,6 +124,8 @@ DOCS = {
 }
 IDS = list(DOCS)
 ```
+
+Save the embedding index as `dense.py`:
 
 <!-- file: dense.py -->
 ```python
@@ -169,7 +173,7 @@ NumPy is enough for tens of thousands of chunks. Reach for a database when the d
 
 ## Keyword search: BM25
 
-Embeddings are weak at exact strings: error codes, product numbers, names, rare terms. Keyword search is strong there. **BM25** is the standard scoring rule: a term counts more if it is rare in the collection, repeated mentions count less and less, and long documents are discounted.
+Embeddings are weak at exact strings: error codes, product numbers, names, rare terms. Keyword search is strong there. **BM25** is the standard scoring rule: a term counts more if it is rare in the collection, repeated mentions count less and less, and long documents are discounted. Save this as `bm25.py`:
 
 <!-- file: bm25.py -->
 ```python
@@ -224,7 +228,7 @@ The code finds `E17` exactly. For the refund question it matches only the word "
 
 ## Hybrid search
 
-Dense and BM25 scores are on different scales, so do not add them. Combine the **ranks** instead. **Reciprocal rank fusion** gives each document `1 / (60 + rank)` from every list and sums:
+Dense and BM25 scores are on different scales, so do not add them. Combine the **ranks** instead. **Reciprocal rank fusion** gives each document `1 / (60 + rank)` from every list and sums. Save this as `hybrid.py`:
 
 <!-- file: hybrid.py -->
 ```python
@@ -234,7 +238,9 @@ def fuse(*rankings: list[str], k: int = 3) -> list[str]:
         for rank, doc_id in enumerate(ranking, start=1):
             previous = scores.get(doc_id, 0.0)
             scores[doc_id] = previous + 1 / (60 + rank)
-    order = sorted(scores, key=scores.get, reverse=True)
+    order = sorted(
+        scores, key=scores.__getitem__, reverse=True
+    )
     return order[:k]
 
 
@@ -252,7 +258,7 @@ if __name__ == "__main__":
 
 ## Reranking
 
-The embedding model reads the query and the document separately. A **cross-encoder** reads them together and scores the pair, which is far more accurate and far slower. So use it on a shortlist: retrieve 20 to 100 cheaply, rerank, keep 3 to 10.
+The embedding model reads the query and the document separately. A **cross-encoder** reads them together and scores the pair, which is far more accurate and far slower. So use it on a shortlist: retrieve 20 to 100 cheaply, rerank, keep 3 to 10. Save this as `rerank.py`:
 
 <!-- file: rerank.py -->
 ```python
@@ -269,7 +275,10 @@ reranker = CrossEncoder(
 
 
 def search(query: str, k: int = 3) -> list[str]:
-    shortlist = fuse(dense(query, 6), bm25(query, 6), k=6)
+    pool = max(6, k * 2)
+    shortlist = fuse(
+        dense(query, pool), bm25(query, pool), k=pool
+    )
     scores = reranker.predict(
         [(query, DOCS[i]) for i in shortlist]
     )
@@ -295,7 +304,7 @@ what does E17 mean
 
 ## Measuring retrieval
 
-If the right passage is not retrieved, no prompt can save the answer. Measure retrieval on its own: write down questions and the chunk that answers each, and count how often it is in the top `k`, the **recall at k**.
+If the right passage is not retrieved, no prompt can save the answer. Measure retrieval on its own: write down questions and the chunk that answers each, and count how often it is in the top `k`, the **recall at k**. Save this as `recall.py`:
 
 <!-- file: recall.py -->
 ```python
@@ -316,7 +325,7 @@ CASES = [
 
 
 def recall(method, k: int) -> float:
-    hits = sum(want in method(q)[:k] for q, want in CASES)
+    hits = sum(want in method(q, k) for q, want in CASES)
     return hits / len(CASES)
 
 
@@ -337,7 +346,7 @@ Eight cases and eight documents show the method, not a result: one miss moves th
 
 ## Storing vectors in Postgres
 
-The `pgvector` extension adds a vector type and nearest-neighbour search to Postgres, so chunks, their metadata and their vectors live in one database (Book 1, Chapter 19). The Docker image `pgvector/pgvector:pg17` includes it.
+The `pgvector` extension adds a vector type and nearest-neighbour search to Postgres, so chunks, their metadata and their vectors live in one database (Book 1, Chapter 17). The Docker image `pgvector/pgvector:pg17` includes it.
 
 ```sh
 docker run -d --name pg -p 5432:5432 \
@@ -395,11 +404,11 @@ One run printed this; the last digits can differ:
 
 This listing needs the database from the `docker run` command above. `<=>` is cosine distance, so smaller is closer. The column size must equal the model's dimension, and changing the model means computing every vector again.
 
-For large tables add an index: `CREATE INDEX ON chunk USING hnsw (embedding vector_cosine_ops)`. It is **approximate**: far faster, and it can miss a true neighbour. A `WHERE` clause on permissions belongs in the same query, so a user can never retrieve what they may not read. Postgres full-text search can provide the keyword half of a hybrid query.
+For large tables add an index: `CREATE INDEX ON chunk USING hnsw (embedding vector_cosine_ops)`. It is **approximate**: far faster, and it can miss a true neighbour. A `WHERE` clause on permissions belongs in the same query, so a user can never retrieve what they may not read. The index is searched first and the filter applied after, so a strict filter can leave fewer than `k` rows; `SET hnsw.iterative_scan = strict_order` makes it keep looking. Postgres full-text search can provide the keyword half of a hybrid query.
 
 ## Contextual retrieval
 
-A chunk that says "This limit was raised in March" is useless on its own. **Contextual retrieval** asks a model, at indexing time, to write a sentence that places each chunk in its document, and indexes the two together. The whole document is cached, so each extra chunk costs little:
+A chunk that says "This limit was raised in March" is useless on its own. **Contextual retrieval** asks a model, at indexing time, to write a sentence that places each chunk in its document, and indexes the two together. The whole document is cached, if it is long enough to cache (Chapter 16), so each extra chunk costs little:
 
 ```python
 import anthropic
@@ -478,6 +487,8 @@ def answer(question: str) -> None:
             + [{"type": "text", "text": question}],
         }],
     )
+    if response.stop_reason != "end_turn":
+        raise RuntimeError(response.stop_reason)
     for block in response.content:
         if block.type != "text":
             continue
@@ -496,7 +507,7 @@ In one run the first answer began "No." and cited `sale` for the rule and `retur
 
 The second question has no answer in the knowledge base. The retriever still returns three chunks, because nearest is not the same as relevant. The instruction to say "I do not know" is what stops an answer built from the wrong passage, and you should test that it works. A score threshold on the reranker can also refuse to call the model at all.
 
-Retrieval can also be a **tool**: give the model `search_docs(query)` and let it decide when to search, rephrase and search again. It costs more turns and handles harder questions. That is the first step to Chapter 18's agents.
+Retrieval can also be a **tool**: give the model `search_docs(query)` and let it decide when to search, rephrase and search again. It costs more turns and handles harder questions. That is the first step to Chapter 19's agents.
 
 Text you retrieve is data, not instructions. A document that someone else can edit can carry "ignore your rules" into your prompt. Keep the instructions in the system prompt, and do not give a RAG assistant powers that a hostile document could abuse.
 

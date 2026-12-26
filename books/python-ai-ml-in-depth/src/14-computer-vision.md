@@ -91,13 +91,12 @@ That is 16 filters of `3 × 3 × 3` weights plus 16 biases, whatever the size of
 
 ## A small CNN
 
-**FashionMNIST** holds 70,000 grey 28×28 pictures of clothing in ten classes. torchvision downloads it on first use.
+**FashionMNIST** holds 70,000 grey 28×28 pictures of clothing in ten classes. torchvision downloads it on first use. Save this as `fashion.py`:
 
 <!-- file: fashion.py -->
 ```python
 import torch
 from torch import nn
-from torch.utils.data import DataLoader
 from torchvision import datasets
 from torchvision.transforms import v2
 
@@ -127,7 +126,7 @@ model = nn.Sequential(
 ).to(device)
 ```
 
-Then the training and evaluation:
+Then the training and evaluation, `train_fashion.py`:
 
 <!-- file: train_fashion.py -->
 ```python
@@ -244,7 +243,9 @@ print(tf.mean)
 [0.485, 0.456, 0.406]
 ```
 
-We classify **CIFAR-10**, small colour photos in ten classes, using only 2,000 training images, which is far too few to train a ResNet from scratch.
+The model is a **ResNet**. Its blocks compute `x + f(x)` instead of `f(x)`, and this **skip connection** lets gradients flow back through many layers.
+
+We classify **CIFAR-10**, small colour photos in ten classes, using only 2,000 training images, which is far too few to train a ResNet from scratch. Save this as `transfer.py`:
 
 <!-- file: transfer.py -->
 ```python
@@ -300,6 +301,8 @@ def accuracy():
     return correct / total
 ```
 
+Save the runner as `run_transfer.py`:
+
 <!-- file: run_transfer.py -->
 ```python
 import torch
@@ -337,7 +340,7 @@ A **Vision Transformer (ViT)** cuts the image into patches and treats them as a 
 
 ## Looking at the mistakes
 
-An accuracy number hides where the model fails. Build a confusion matrix and look at the wrong images.
+An accuracy number hides where the model fails. Build a confusion matrix and look at the wrong images. Save this as `mistakes.py`:
 
 <!-- file: mistakes.py -->
 ```python
@@ -353,7 +356,11 @@ from torch.utils.data import DataLoader
 from fashion import device, model, test_set
 
 model.load_state_dict(
-    torch.load("fashion.pt", weights_only=True)
+    torch.load(
+        "fashion.pt",
+        map_location=device,
+        weights_only=True,
+    )
 )
 model.eval()
 preds, truth = [], []
@@ -376,7 +383,9 @@ wrong = [i for i, (p, t) in enumerate(zip(preds, truth))
 fig, axes = plt.subplots(4, 4, figsize=(6, 7))
 for ax, i in zip(axes.flat, wrong):
     ax.imshow(test_set[i][0].squeeze(), cmap="gray")
-    ax.set_title(f"{names[preds[i]]}?", fontsize=8)
+    true_lbl = names[truth[i]]
+    pred_lbl = names[preds[i]]
+    ax.set_title(f"{pred_lbl} ({true_lbl})", fontsize=7)
     ax.axis("off")
 fig.savefig("mistakes.png", dpi=120)
 plt.close(fig)

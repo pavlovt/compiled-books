@@ -98,13 +98,13 @@ print((a @ b).device)
 
 c = torch.randn(3, 3)
 try:
-    a @ c
+    a @ c  # fails when a is on the GPU
 except RuntimeError as e:
     print(str(e)[:60])
 print((a @ b).cpu().numpy().shape)
 ```
 
-`.to(device)` returns a copy on that device. To get to NumPy, move to the CPU first. Each move between CPU and GPU takes time, so move data once, work there, and bring back only the results.
+`.to(device)` returns a copy on that device, or the same tensor if it is already there. It does not change the original, so write `x = x.to(device)`; a model's `.to` does move the model itself. To get to NumPy, move to the CPU first, and call `.detach()` before that if the tensor tracks gradients. GPU work runs asynchronously, so call `torch.cuda.synchronize()` before you read a clock. Each move between CPU and GPU takes time, so move data once, work there, and bring back only the results.
 
 ### How much does the GPU help?
 
@@ -302,7 +302,7 @@ w 2.93  b 2.17
 
 Note the shapes: `x` and `y` are `(100, 1)`, a batch of 100 with one feature. If `y` were `(100,)`, the loss would broadcast to `100 × 100` pairs (Chapter 2) and train to nonsense, with only a warning.
 
-**`model(x)`** calls `forward` through `__call__`. Never call `forward` directly.
+**`model(x)`** calls `forward` through `__call__`, which also runs any registered hooks and the compiled version, if there is one. Never call `forward` directly.
 
 The three lines `zero_grad`, `backward`, `step` are the heart of every training loop.
 

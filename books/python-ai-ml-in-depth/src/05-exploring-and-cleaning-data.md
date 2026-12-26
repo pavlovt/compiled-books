@@ -466,7 +466,7 @@ print(round(np.log1p(x).skew(), 2))
 
 ## Putting it in a function
 
-A cleaning step that lives only in a notebook gets lost. Write it as a function from raw to clean, with no changes to its input. Save this as `cleaning.py` (separate from Chapter 1's example):
+A cleaning step that lives only in a notebook gets lost. Write it as a function from raw to clean, with no changes to its input. Save this as `cleaning.py`:
 
 <!-- file: cleaning.py -->
 ```python
@@ -571,12 +571,13 @@ df = pd.DataFrame({
     "id": [1, 1], "price": [5.0, -1.0],
     "city": ["Sofia", None],
 })
-print(check(df))
+print(*check(df), sep="\n")
 ```
 
 ```text
-['duplicate ids', 'price not positive',
- 'too many missing cities']
+duplicate ids
+price not positive
+too many missing cities
 ```
 
 Run checks where data enters your pipeline, and again on the data a deployed model receives. A sudden change in the share of missing values or the range of a column is often the first sign of trouble (Chapter 10).

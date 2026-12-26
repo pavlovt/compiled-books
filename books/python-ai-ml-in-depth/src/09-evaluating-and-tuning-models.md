@@ -139,7 +139,7 @@ for threshold in (0.5, 0.2, 0.05, 0.01):
  0.01  flagged 1058  precision 0.09  recall 0.92
 ```
 
-One model, many behaviours. (Above we inspect `X_test` only to illustrate the precision/recall trade-off—in real projects, always **choose the threshold on validation data, not the test set**, as shown next, from what the mistakes cost.)
+One model, many behaviours. The table uses the test set only to show the trade-off. **Choose the threshold on validation data, not the test set**, from what the mistakes cost.
 
 ### From costs to a threshold
 
@@ -172,7 +172,7 @@ print(round(float(best), 3), cost(best), cost(0.5))
 0.025 2170 4474
 ```
 
-The theory from Chapter 5 gives the same answer in one line: flag when `p * 100 > 2`, that is above 0.02 (when *every* flagged case costs 2 to review; if only *false* positives cost 2 and misses cost 100, the threshold is `2 / (2 + 100) = 1/51`, about `0.0196`). That holds if the probabilities are **calibrated**—check with `brier_score_loss(y_val, proba)` and adjust with `CalibratedClassifierCV(model, method="sigmoid")` when needed. For related rows (such as multiple orders from the same customer), use `GroupKFold` so the same group never appears in both train and validation folds. scikit-learn can tune the threshold for you with `TunedThresholdClassifierCV`:
+The theory from Chapter 5 gives the same answer in one line: flag when `p * 100 > 2`, that is above 0.02. That holds if the probabilities are **calibrated**, meaning that of the cases given 0.02, about 2% are fraud. `CalibratedClassifierCV` can correct a model whose probabilities are not. scikit-learn can tune the threshold for you with `TunedThresholdClassifierCV`:
 
 ```python
 from sklearn.linear_model import LogisticRegression
@@ -463,13 +463,13 @@ print(sorted(search.best_params_))
 ```
 
 ```text
-0.967
+0.969
 ['learning_rate', 'max_leaf_nodes', 'min_samples_leaf']
 ```
 
-(Exact CV score varies slightly with the train split; always score `search.best_estimator_` on `X_test, y_test` once at the end.)
+The test set stays out of the search. Score `search.best_estimator_` on it once, at the end.
 
-**Successive halving** (`HalvingRandomSearchCV`; import `from sklearn.experimental import enable_halving_search_cv` first) gives every candidate a little data, keeps the best third and repeats with more. It saves time on large problems.
+**Successive halving** (`HalvingRandomSearchCV`, still experimental: import `enable_halving_search_cv` from `sklearn.experimental` first) gives every candidate a little data, keeps the best third and repeats with more. It saves time on large problems.
 
 The best cross-validation score of a search is **optimistic**, since it is the maximum of many tries. The untouched test set gives the honest figure.
 

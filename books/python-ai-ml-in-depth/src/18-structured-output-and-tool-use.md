@@ -4,7 +4,7 @@ A program cannot do much with a paragraph. It needs fields it can read, and it n
 
 ## Structured outputs
 
-Describe the result as a Pydantic model (Book 1, Chapter 14) and ask `messages.parse` for it:
+Describe the result as a Pydantic model (Book 1, Chapter 16) and ask `messages.parse` for it:
 
 ```python
 from typing import Literal
@@ -169,7 +169,7 @@ tool_use get_order {'order_id': 'A-1001'}
 
 The **description** matters more than anything else in a tool. Say what it does, when to call it, what it returns and what it does not do. A vague description gives a model that calls the tool at the wrong time or not at all.
 
-You cannot force a call. `tool_choice` values that require one (`any` or a named tool) are rejected on Opus 5.6 and Sonnet 5.6. Say in the prompt when to use the tool, and if you only wanted JSON back, use structured outputs.
+You cannot force a call. `tool_choice` values that require one (`any` or a named tool) are rejected on Opus 5.6 and Sonnet 5.6 because adaptive thinking is always enabled on those models and is incompatible with forced tool choice. Say in the prompt when to use the tool, and if you only wanted JSON back, use structured outputs.
 
 ## The manual tool loop
 
@@ -240,6 +240,8 @@ def answer(question: str, max_turns: int = 10) -> str:
                     if b.type == "text"
                 )
             case "pause_turn":
+                # Resuming a server-paused turn is allowed
+                # despite the general no-prefill rule.
                 continue
             case "tool_use":
                 results = [
