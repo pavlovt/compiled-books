@@ -18,8 +18,8 @@ Covers Chapters 1 to 4: the Python mental model and uv, values and strings, coll
 
 **1.** Which statement about CPython releases is accurate?
 
-a.  A new feature version ships every April and is supported for two years.
-b.  A new feature version ships every October and is supported for five years.
+a.  A new feature version ships every October and is supported for five years.
+b.  A new feature version ships every April and is supported for two years.
 c.  There is no fixed schedule; each version is supported until the next one ships.
 d.  Feature versions ship every October, but only the newest one receives security fixes.
 
@@ -33,14 +33,14 @@ d.  `uv pip install -r pyproject.toml`
 **3.** On the standard (GIL) build of CPython 3.15, which job gains the most from running it on eight threads instead of one?
 
 a.  A pure-Python loop that tests a million numbers for primality.
-b.  Downloading 200 web pages over HTTP.
+b.  None of them: threads never run at the same time in CPython.
 c.  Sorting a list of ten million integers.
-d.  None of them: threads never run at the same time in CPython.
+d.  Downloading 200 web pages over HTTP.
 
 **4.** `report.py` ends with `if __name__ == "__main__": main()`. Another module runs `import report`. What happens?
 
-a.  `main()` runs, because importing a module executes it.
-b.  The top-level code of `report.py` runs with `__name__` set to `"report"`, so `main()` is not called.
+a.  The top-level code of `report.py` runs with `__name__` set to `"report"`, so `main()` is not called.
+b.  `main()` runs, because importing a module executes it.
 c.  Nothing in `report.py` runs until one of its functions is called.
 d.  The import fails, because a module with a main guard can only be run as a script.
 
@@ -61,14 +61,14 @@ d.  `""`
 **7.** Which expression evaluates to `True`?
 
 a.  `1 == "1"`
-b.  `"10" < "9"`
+b.  `[1, 2] < [1]`
 c.  `None == 0`
-d.  `[1, 2] < [1]`
+d.  `"10" < "9"`
 
 **8.** What does `"docs.csv".rstrip(".csv")` return?
 
-a.  `'docs'`
-b.  `'do'`
+a.  `'do'`
+b.  `'docs'`
 c.  `'docs.'`
 d.  `''`
 
@@ -82,15 +82,15 @@ d.  `(1, (2, 3))`
 **10.** A function starts with `if not isinstance(cfg, dict): raise TypeError(...)`. What happens when it receives `frozendict(debug=True)` on Python 3.15?
 
 a.  It is accepted, because `frozendict` is a subclass of `dict`.
-b.  `TypeError` is raised, because `frozendict` is not a `dict` subclass; checking `collections.abc.Mapping` would accept both.
-c.  The `frozendict` is converted to a `dict` automatically on the call.
+b.  The `frozendict` is converted to a `dict` automatically on the call.
+c.  `TypeError` is raised, because `frozendict` is not a `dict` subclass; checking `collections.abc.Mapping` would accept both.
 d.  `isinstance` itself raises, because `frozendict` is hashable.
 
 **11.** Given `def send(to, /, body, *, retries=3)`, which call is valid?
 
 a.  `send(to="a", body="b")`
-b.  `send("a", "b", 5)`
-c.  `send("a", body="b", retries=0)`
+b.  `send("a", body="b", retries=0)`
+c.  `send("a", "b", 5)`
 d.  `send("a", retries=0)`
 
 **12.** What does the expression `t"Hello {name}"` evaluate to on Python 3.15?
@@ -260,9 +260,9 @@ d.  An iterator class is created, which you instantiate to start iterating.
 **2.** What does `list(zip("abc", [1, 2]))` return, and what changes with `strict=True`?
 
 a.  `[('a', 1), ('b', 2), ('c', None)]`; with `strict=True` it returns the same.
-b.  `[('a', 1), ('b', 2)]`; with `strict=True` it raises `ValueError` when the shorter input runs out.
+b.  `[('a', 1), ('b', 2)]`; `strict=True` checks that the items have the same type.
 c.  It raises `ValueError`; with `strict=True` it pads with `None`.
-d.  `[('a', 1), ('b', 2)]`; `strict=True` checks that the items have the same type.
+d.  `[('a', 1), ('b', 2)]`; with `strict=True` it raises `ValueError` when the shorter input runs out.
 
 **3.** `itertools.groupby(data, key=f)` returns two groups with the same key. Why?
 
@@ -281,9 +281,9 @@ d.  `iter([1, 2])`
 **5.** A class body contains `messages = []`, and each instance calls `self.messages.append(msg)`. What happens?
 
 a.  Each instance gets its own list when `__init__` runs.
-b.  All instances share one list stored on the class.
+b.  The first append copies the list into the instance.
 c.  `AttributeError`, because the class attribute is read-only from instances.
-d.  The first append copies the list into the instance.
+d.  All instances share one list stored on the class.
 
 **6.** A class defines `__eq__` but not `__hash__`. What happens when you add an instance to a set?
 
@@ -301,17 +301,17 @@ d.  Only when pyright checks the file.
 
 **8.** An order status is stored as text in a database and sent as JSON. Which enum base fits best?
 
-a.  `Enum` with integer values
-b.  `StrEnum`
+a.  `StrEnum`
+b.  `Enum` with integer values
 c.  `Flag`
 d.  `IntEnum`
 
 **9.** Why does `except Exception:` at the top of a long-running loop still let Ctrl+C stop the program?
 
-a.  `KeyboardInterrupt` derives from `BaseException`, not `Exception`.
+a.  It doesn't; Ctrl+C is swallowed and the loop continues.
 b.  The interpreter disables all handlers while a signal is pending.
 c.  `except Exception` catches only exceptions raised by your own code.
-d.  It doesn't; Ctrl+C is swallowed and the loop continues.
+d.  `KeyboardInterrupt` derives from `BaseException`, not `Exception`.
 
 **10.** What does `raise ConfigError("bad port") from None` do inside an `except ValueError:` block?
 
@@ -322,8 +322,8 @@ d.  It is a `SyntaxError`; `from` needs an exception object.
 
 **11.** When does a `with` block suppress the exception raised in its body?
 
-a.  Always; that is the purpose of a context manager.
-b.  When `__exit__` returns a true value.
+a.  When `__exit__` returns a true value.
+b.  Always; that is the purpose of a context manager.
 c.  When `__enter__` returns `None`.
 d.  Never; only `try`/`except` can suppress exceptions.
 
@@ -559,44 +559,44 @@ d.  It emits a `RuntimeWarning` and continues.
 **2.** Since Python 3.14, what happens when a function's annotation names a class that is defined only later in the module?
 
 a.  `NameError` when the `def` statement runs.
-b.  Nothing at definition time; the annotation is evaluated only when something asks for it, such as reading `__annotations__`.
+b.  The annotation is replaced by `Any`.
 c.  The annotation is stored as a string, exactly as with `from __future__ import annotations`.
-d.  The annotation is replaced by `Any`.
+d.  Nothing at definition time; the annotation is evaluated only when something asks for it, such as reading `__annotations__`.
 
 **3.** What does `isinstance([1], list[int])` do?
 
-a.  Returns `True`.
+a.  Raises `TypeError`, because a parameterized generic cannot be used with `isinstance`.
 b.  Returns `True` only if every element is an `int`.
-c.  Raises `TypeError`, because a parameterized generic cannot be used with `isinstance`.
+c.  Returns `True`.
 d.  Returns `False`, because `list[int]` is an alias, not a class.
 
 **4.** Why does pyright reject passing a `list[int]` to a parameter of type `list[float]`?
 
 a.  `int` is not compatible with `float` in Python's type system.
-b.  `list` is invariant: the function could append a `float` to the caller's `list[int]`. A `Sequence[float]` parameter accepts it.
+b.  It doesn't reject it; the call is accepted.
 c.  pyright requires the exact element type for every container.
-d.  It doesn't reject it; the call is accepted.
+d.  `list` is invariant: the function could append a `float` to the caller's `list[int]`. A `Sequence[float]` parameter accepts it.
 
 **5.** What is the difference between `Any` and `object` as a parameter type?
 
-a.  None; they are aliases.
-b.  `Any` turns checking off for that value; `object` accepts everything but allows only operations every object supports, like TypeScript's `unknown`.
+a.  `Any` turns checking off for that value; `object` accepts everything but allows only operations every object supports, like TypeScript's `unknown`.
+b.  None; they are aliases.
 c.  `object` turns checking off; `Any` accepts only class instances.
 d.  `Any` is checked at run time; `object` is not.
 
 **6.** What is `type(m)` after `m = Movie(title="Up", year=2009)`, where `Movie` is a `TypedDict`?
 
 a.  `Movie`
-b.  `dict`
-c.  `TypedDict`
+b.  `TypedDict`
+c.  `dict`
 d.  `types.MappingProxyType`
 
 **7.** `UserId = NewType("UserId", int)`. What does `UserId(5)` return at run time?
 
 a.  An instance of a new `UserId` subclass of `int`.
-b.  The `int` `5` itself; `NewType` costs almost nothing at run time and exists for the checker.
+b.  It raises `TypeError`; a `NewType` cannot be called.
 c.  A wrapper object with a `.value` attribute.
-d.  It raises `TypeError`; a `NewType` cannot be called.
+d.  The `int` `5` itself; `NewType` costs almost nothing at run time and exists for the checker.
 
 **8.** Which is the Python 3.12+ way to write a generic type alias for a pair of values of the same type?
 
@@ -607,8 +607,8 @@ d.  `def Pair[T](): return tuple[T, T]`
 
 **9.** A function `def is_str(x: object) -> TypeIs[str]` is used as `if is_str(v): ... else: ...` with `v: str | int`. What is the type of `v` in the `else` branch?
 
-a.  `str | int`
-b.  `int`
+a.  `int`
+b.  `str | int`
 c.  `object`
 d.  `Never`
 
@@ -622,8 +622,8 @@ d.  The order of decorators does not matter.
 **11.** Why can an instance attribute shadow a method, but not a `property`?
 
 a.  Methods are stored on the instance; properties on the class.
-b.  A function is a non-data descriptor (only `__get__`), so the instance `__dict__` wins; a property defines `__set__` too, so it is a data descriptor and takes priority over the instance `__dict__`.
-c.  Properties are implemented in C and cannot be overridden.
+b.  Properties are implemented in C and cannot be overridden.
+c.  A function is a non-data descriptor (only `__get__`), so the instance `__dict__` wins; a property defines `__set__` too, so it is a data descriptor and takes priority over the instance `__dict__`.
 d.  It can shadow both; `property` just raises on assignment.
 
 **12.** When does Python call a class's `__getattr__` method?
@@ -1278,9 +1278,9 @@ d.  They fail with `503 Service Unavailable`.
 **3.** In `@app.put("/items/{item_id}")` with `def update(item_id: int, item: Item, dry_run: bool = False)`, where `Item` is a Pydantic model, where does each parameter come from?
 
 a.  All three from the JSON body.
-b.  `item_id` from the path, `item` from the body, `dry_run` from the query string.
+b.  `item_id` and `dry_run` from the query string, `item` from the body.
 c.  `item_id` from the path, `item` and `dry_run` from the body.
-d.  `item_id` and `dry_run` from the query string, `item` from the body.
+d.  `item_id` from the path, `item` from the body, `dry_run` from the query string.
 
 **4.** Which statement about `fastapi dev`, `fastapi run` and `uvicorn` is correct?
 
@@ -1299,9 +1299,9 @@ d.  The union of the fields of both models.
 **6.** What does a client receive when an endpoint executes `raise HTTPException(status_code=404, detail="Gone")`?
 
 a.  Status 404 with the body `{"error": "Gone"}`.
-b.  Status 404 with the body `{"detail": "Gone"}`.
+b.  Status 404 with an empty body and a `Reason: Gone` header.
 c.  Status 500, because the exception escaped the endpoint.
-d.  Status 404 with an empty body and a `Reason: Gone` header.
+d.  Status 404 with the body `{"detail": "Gone"}`.
 
 **7.** Why does an `async def` login endpoint run the Argon2 password check through a thread (for example with `run_in_threadpool` or `asyncio.to_thread`)?
 
@@ -1321,13 +1321,13 @@ d.  A missing or expired token: 400. A valid user who may not perform the action
 
 a.  Lazy loading for both, because it runs only the queries needed.
 b.  `joinedload` for both; it always runs a single query and needs nothing else.
-c.  `selectinload(Bookmark.tags)` and `joinedload(Bookmark.owner)`: an `IN` query for the collection, a join for the single owner.
-d.  `raiseload("*")` alone, which loads every relationship in one query.
+c.  `raiseload("*")` alone, which loads every relationship in one query.
+d.  `selectinload(Bookmark.tags)` and `joinedload(Bookmark.owner)`: an `IN` query for the collection, a join for the single owner.
 
 **10.** With the default session settings, what does `session.commit()` do to the ORM objects in the session?
 
-a.  Nothing; they keep their loaded values until the session closes.
-b.  It expires them, so the next attribute access reloads from the database; `expire_on_commit=False` turns this off.
+a.  It expires them, so the next attribute access reloads from the database; `expire_on_commit=False` turns this off.
+b.  Nothing; they keep their loaded values until the session closes.
 c.  It detaches them, so any attribute access raises `DetachedInstanceError`.
 d.  It deletes them from the identity map, so `session.get` always runs a query afterwards.
 
@@ -1700,9 +1700,9 @@ The async database snippet uses asyncpg against PostgreSQL; the connection URL i
 **1.** In what order does `obj.x` look for `x` (ignoring `__getattribute__` overrides)?
 
 a.  `obj.__dict__`, then any attribute on the class, then `__getattr__`.
-b.  A data descriptor on the type, then `obj.__dict__`, then a non-data descriptor or plain class attribute, then `__getattr__`.
+b.  `__getattr__` first, then `obj.__dict__`, then the class.
 c.  Any descriptor on the type, then `obj.__dict__`, then `__getattr__`.
-d.  `__getattr__` first, then `obj.__dict__`, then the class.
+d.  A data descriptor on the type, then `obj.__dict__`, then a non-data descriptor or plain class attribute, then `__getattr__`.
 
 **2.** Why does `functools.cached_property` cost nothing after the first access?
 
@@ -1771,8 +1771,8 @@ d.  100, because the pool opens connections only when needed.
 
 a.  In the lifespan startup, so that the database is always up to date.
 b.  In a module-level statement of `app/main.py`.
-c.  Once, as a separate release step before the new code starts (a Compose service, a Kubernetes `Job`, a CI job or a release command).
-d.  In a background task triggered by the first request.
+c.  In a background task triggered by the first request.
+d.  Once, as a separate release step before the new code starts (a Compose service, a Kubernetes `Job`, a CI job or a release command).
 
 **12.** An async API is slow under load. `python -m profiling.sampling attach --mode cpu` shows the workers mostly idle. What is the best next step?
 

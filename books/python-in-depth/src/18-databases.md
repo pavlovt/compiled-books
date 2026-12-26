@@ -188,10 +188,10 @@ What each piece does:
 - **`Mapped[T]`** declares a mapped attribute and its Python type. SQLAlchemy derives the column type from it (`int` gives `INTEGER`, `str` gives `VARCHAR`, `datetime` gives `DATETIME`) and the nullability: `Mapped[str]` is `NOT NULL`, `Mapped[str | None]` allows `NULL`. A bare annotation such as `notes` is a complete column definition.
 - **`mapped_column()`** adds what the annotation can't say: a primary key, a length (`String(200)`), `unique=True`, `index=True`, a `ForeignKey`, a Python-side `default=` or a database-side `server_default=`. `func.now()` renders as `now()` on PostgreSQL and `CURRENT_TIMESTAMP` on SQLite. `DateTime(timezone=True)` maps to PostgreSQL's `timestamptz`; use it for every timestamp.
 - **`relationship()`** declares an object link, not a column. `owner_id` is the foreign key column, and `owner` and `User.bookmarks` are the two ends of the same one-to-many link; `back_populates` names the other end so that setting one side updates the other in memory. The list type makes `bookmarks` a collection; the plain type makes `owner` a single object.
-- **Many-to-many** needs an association table with two foreign keys, here a Core `Table`, because it has no columns of its own worth a class. `secondary=` tells both relationships to go through it. If the link had its own data (when a tag was added, by whom), you would map it as a class instead, the "association object" pattern.
+- **Many-to-many** needs an association table with two foreign keys, here a Core `Table`, because it has no columns of its own worth a class. `secondary=` tells both relationships to go through it. If the link had its own data (when a tag was added, by whom), you would map it as a class instead, the "association object" pattern. Note that these foreign keys omit `ondelete="CASCADE"`: deleting through the ORM (`session.delete(bookmark)`) cleans up `bookmark_tags` rows first, whereas a bulk `delete(Bookmark)` or deleting a `User` on PostgreSQL fails with a foreign-key violation unless you add `ondelete="CASCADE"`.
 - **`NAMING`** gives every constraint a predictable name. Without it, PostgreSQL invents names for unique and foreign-key constraints, and a later migration that has to drop one doesn't know what it's called.
 
-The classes refer to each other before they are defined: `User` mentions `Bookmark` in an annotation. Since Python 3.14, annotations are evaluated lazily (Chapter 9), and SQLAlchemy reads them after the module has finished executing, so no quotes are needed. On Python 3.13 the same file fails at import with `NameError: name 'Bookmark' is not defined`, which is why older code writes `Mapped[list["Bookmark"]]` or starts with `from __future__ import annotations`.
+The classes refer to each other before they are defined: `User` mentions `Bookmark` in an annotation. Since Python 3.14, annotations are evaluated lazily (Chapter 9): SQLAlchemy's `__init_subclass__` inspects them when `class User` finishes executing (using PEP 649 forward-ref support) and defers resolving relationship target names until `configure_mappers()` runs on first use, after the module has finished executing, so no quotes are needed. On Python 3.13 the same file fails at import with `NameError: name 'Bookmark' is not defined`, which is why older code writes `Mapped[list["Bookmark"]]` or starts with `from __future__ import annotations`.
 
 Chapter 10 said that ORMs use class-creation hooks. `DeclarativeBase` uses **`__init_subclass__`**: when the `class Bookmark(Base)` statement finishes, the hook reads the annotations and `mapped_column()` calls, builds a `Table` in `Base.metadata` and replaces the attributes with descriptors that track changes. It also has a small metaclass, which only intercepts attributes assigned to the class after it was created (`DeclarativeBaseNoMeta` leaves it out), and the class is marked with `typing.dataclass_transform`, which is how pyright knows the constructor's keyword arguments:
 
@@ -844,7 +844,7 @@ def downgrade() -> None:
 
 Each migration has a `revision` ID and a `down_revision`, the one it follows, so the files form a chain. `upgrade head` applies every migration the database hasn't seen, and records the current revision in a table called `alembic_version`. `alembic current` shows where a database is, `alembic history` lists the chain, `alembic downgrade -1` steps back one, and `alembic upgrade head --sql` prints the SQL instead of running it, for a DBA to review. `alembic check` exits with an error if the models have changes that no migration covers, which makes a useful CI step.
 
-Now a second change: rename `notes` to `description` and add an `is_read` flag:
+Now a second change: rename `notes` to `description` and add an `is_read` flag (importing `false` from `sqlalchemy`):
 
 ```python
     description: Mapped[str | None]
@@ -957,6 +957,8 @@ OWNER_ID = 1  # the logged-in user, from Chapter 18
 
 async def get_tags(session: AsyncSession,
                    names: list[str]) -> list[Tag]:
+    if not names:
+        return []
     stmt = select(Tag).where(Tag.name.in_(names))
     found = {t.name: t for t in await session.scalars(stmt)}
     return [found.get(n) or Tag(name=n) for n in names]
@@ -975,6 +977,7 @@ async def create_bookmark(data: BookmarkCreate,
     try:
         await session.commit()
     except IntegrityError:
+        await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Bookmark exists") from None
     return bookmark
@@ -992,7 +995,7 @@ async def get_bookmark(bookmark_id: int,
     return bookmark
 ```
 
-Every rule from this chapter shows up here. `get_tags` reuses existing tags and creates the missing ones, so the unique constraint on `tags.name` holds. The commit's `IntegrityError` becomes a 409, rather than a `SELECT` before the insert. `get` loads the tags eagerly with `selectinload`, because serialising `bookmark.tags` lazily would raise `MissingGreenlet`. After the commit in `create_bookmark`, nothing is expired, so the response can be built from the object: `created_at` came back from the database with the `INSERT ... RETURNING`, and the tags are the objects in memory. With `DATABASE_URL` set and the migrations applied, `uvicorn app.main:app` serves it:
+Every rule from this chapter shows up here. `get_tags` reuses existing tags and creates the missing ones, so the unique constraint on `tags.name` holds (under concurrent writes creating the same brand-new tag, a second request can hit `IntegrityError` on `uq_tags_name`; in production, use PostgreSQL `INSERT ... ON CONFLICT DO NOTHING` or inspect the constraint name before returning 409). The commit's `IntegrityError` becomes a 409 after rolling back, rather than a `SELECT` before the insert. `get` loads the tags eagerly with `selectinload`, because serialising `bookmark.tags` lazily would raise `MissingGreenlet`. After the commit in `create_bookmark`, nothing is expired, so the response can be built from the object: `created_at` came back from the database with the `INSERT ... RETURNING`, and the tags are the objects in memory. With `DATABASE_URL` set and the migrations applied, `uvicorn app.main:app` serves it:
 
 ```bash
 curl -X POST localhost:8000/bookmarks \

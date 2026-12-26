@@ -62,7 +62,7 @@ So anything Starlette offers (middleware, `StaticFiles`, `StreamingResponse`, We
 uv add "fastapi[standard]"
 ```
 
-It adds Uvicorn (with its faster event loop and file watcher), the `fastapi` command (package `fastapi-cli`), `httpx2` for the test client, `python-multipart` for forms, `email-validator` for `EmailStr`, Jinja2 and pydantic-settings. A first application, in `main.py`:
+It adds Uvicorn (with its faster event loop and file watcher), the `fastapi` command (package `fastapi-cli`), `httpx2` for the test client, `python-multipart` for forms, `email-validator` for `EmailStr`, Jinja2 and pydantic-settings. (Add `httpx` separately with `uv add httpx` when you import `httpx` directly, as in the next snippet.) A first application, in `main.py`:
 
 ```python
 from fastapi import FastAPI
@@ -209,7 +209,9 @@ def read_item(
 def search(
     term: Annotated[str, Query(min_length=2)],
     page: Annotated[int, Query(ge=1)] = 1,
-    tag: Annotated[list[str], Query()] = [],
+    tag: Annotated[
+        list[str], Query(default_factory=list)
+    ],
 ):
     return {"term": term, "page": page, "tag": tag}
 
@@ -517,7 +519,7 @@ Model-wide behaviour is set with a `ConfigDict` assigned to `model_config`. The 
 | `extra="forbid"` | unknown keys are an error (default `"ignore"`) |
 | `extra="allow"` | unknown keys are kept as extra attributes |
 | `str_strip_whitespace=True` | strip strings before validating |
-| `frozen=True` | instances are immutable and hashable |
+| `frozen=True` | immutable; hashable if all fields are hashable |
 | `from_attributes=True` | validate from any object's attributes |
 | `validate_assignment=True` | re-validate on attribute assignment |
 | `strict=True` | no type coercion (next section) |
@@ -540,7 +542,7 @@ extra_forbidden ('url',)
 
 `extra="forbid"` is a good default for request bodies: a client that misspells `title` as `tilte` gets an error instead of a silently ignored field. Leave it off for models that read other people's APIs, where new fields appear without notice.
 
-`from_attributes=True` lets `model_validate` read the attributes of an arbitrary object, such as a dataclass or, in Chapter 17, an SQLAlchemy row, instead of the keys of a dict; the worked example uses it. `frozen=True` makes assigning to a field raise a `ValidationError` of type `frozen_instance`, and makes instances hashable.
+`from_attributes=True` lets `model_validate` read the attributes of an arbitrary object, such as a dataclass or, in Chapter 17, an SQLAlchemy row, instead of the keys of a dict; the worked example uses it. `frozen=True` makes assigning to a field raise a `ValidationError` of type `frozen_instance`, and makes instances hashable when all field values are hashable (a `list` field still raises `TypeError` on `hash()`).
 
 ### Strict and lax mode
 
@@ -832,8 +834,9 @@ def get_bookmark(bookmark_id: int) -> Bookmark:
 def update_bookmark(bookmark_id: int,
                     data: BookmarkUpdate) -> Bookmark:
     bookmark = _get(bookmark_id)
-    changes = data.model_dump(mode="json",
-                              exclude_unset=True)
+    changes = data.model_dump(
+        mode="json", exclude_unset=True, exclude_none=True
+    )
     for field, value in changes.items():
         setattr(bookmark, field, value)
     return bookmark
@@ -865,7 +868,7 @@ Some choices worth noting:
 
 - The router's paths are `""` and `"/{bookmark_id}"`, so with the prefix the routes are `/bookmarks` and `/bookmarks/{bookmark_id}`. `include_router` can also add a prefix, tags or dependencies at mount time, so the same router can be mounted under `/v1` and `/v2`.
 - `_get` raises `HTTPException` from a helper, so every endpoint that needs a bookmark gets the same 404 for free. Chapter 18 turns this kind of helper into a dependency.
-- `PATCH` uses `exclude_unset`, so `{"tags": []}` clears the tags while a body without `tags` leaves them alone. `BookmarkUpdate` has all-optional fields for that reason; sending `null` for `title` would set it to `None`, a hole that Chapter 17's database constraint closes.
+- `PATCH` uses `exclude_unset` and `exclude_none`, so `{"tags": []}` clears the tags, a body without `tags` leaves them alone, and an explicit `null` cannot overwrite a required field like `title` with `None`. (To reject explicit `null` with HTTP 422 instead of ignoring it, add a `@model_validator` that checks `"title" in self.model_fields_set and self.title is None`.)
 - Plain `def` endpoints are right here: the storage is a dict, and nothing is awaited. Chapter 17 switches to `async def` together with an async database driver.
 
 A script that exercises the whole API through the test client:
@@ -957,7 +960,7 @@ Swagger UI lets you send requests from the browser, with forms generated from th
 
 Every constraint made it into the schema: the URL format and length, the title's limits, and `extra="forbid"` as `"additionalProperties": false`. The computed `domain` appears in the output model as read-only. The 422 response and its `HTTPValidationError` schema are documented automatically; the 404 is not, because FastAPI cannot see a `raise` inside a helper. Declare it with `responses={404: {"description": "Not found"}}` on the decorator when clients need to know.
 
-Because the document is generated from code, it cannot drift from the implementation. Clients can generate typed SDKs from it: in the TypeScript world, `openapi-typescript` turns `/openapi.json` into types for `fetch`. Set `docs_url=None`, `redoc_url=None` or `openapi_url=None` on `FastAPI(...)` to switch the pages off in production if the API is private.
+Because the document is generated from code, it cannot drift from the implementation. Clients can generate typed SDKs from it: in the TypeScript world, `openapi-typescript` turns `/openapi.json` into types for `fetch`. Set `docs_url=None` and `redoc_url=None` on `FastAPI(...)` to hide the UI pages while keeping `/openapi.json` available for code generation, or set `openapi_url=None` to disable all three.
 
 ## Compared with Express and SvelteKit
 

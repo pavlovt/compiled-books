@@ -394,9 +394,10 @@ async def get_current_user(
             token, settings.jwt_secret.get_secret_value(),
             algorithms=[settings.jwt_algorithm],
             options={"require": ["exp", "sub"]})
-    except jwt.InvalidTokenError:
+        user_id = int(claims["sub"])
+    except (jwt.InvalidTokenError, ValueError):
         raise unauthorized from None
-    user = await session.get(User, int(claims["sub"]))
+    user = await session.get(User, user_id)
     if user is None:
         raise unauthorized
     return user
@@ -440,22 +441,24 @@ LoginForm = Annotated[OAuth2PasswordRequestForm, Depends()]
              status_code=status.HTTP_201_CREATED)
 async def register(data: UserCreate,
                    session: SessionDep) -> User:
+    email = data.email.lower()
     hashed = await hash_password(data.password)
-    user = User(email=data.email, password_hash=hashed)
+    user = User(email=email, password_hash=hashed)
     session.add(user)
     try:
         await session.commit()
     except IntegrityError:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            "Email taken") from None
+        await session.rollback()
+        raise Conflict("Email taken") from None
     return user
 
 
 @router.post("/token")
 async def login(form: LoginForm, session: SessionDep,
                 settings: SettingsDep) -> Token:
+    email = form.username.lower()
     user = await session.scalar(
-        select(User).where(User.email == form.username))
+        select(User).where(User.email == email))
     # Verify even for unknown emails: same work, same time.
     hashed = user.password_hash if user else DUMMY_HASH
     ok = await verify_password(form.password, hashed)
@@ -479,7 +482,7 @@ async def list_users(session: SessionDep) -> list[User]:
     return list(await session.scalars(select(User)))
 ```
 
-The new models in `app/models.py` are `UserCreate` (`email: EmailStr` and a `password` with `min_length=12`), `UserOut` (`id`, `email` and `role`, read with `from_attributes`, so the hash never leaves) and `Token` (`access_token`, and `token_type` defaulting to `"bearer"`). Note what `login` does for an unknown email: it still runs a full Argon2 verification, against `DUMMY_HASH`. Otherwise "no such user" would answer in a millisecond and "wrong password" in 30, and the difference would tell an attacker which emails have accounts. The message is the same for both for the same reason.
+The new models in `app/models.py` are `UserCreate` (`email: EmailStr` and a `password` with `min_length=12`), `UserOut` (`id`, `email` and `role`, read with `from_attributes`, so the hash never leaves) and `Token` (`access_token`, and `token_type` defaulting to `"bearer"`). Emails are lower-cased on both registration and login because `EmailStr` normalises only the domain part. Note what `login` does for an unknown email: it still runs a full Argon2 verification, against `DUMMY_HASH`. Otherwise "no such user" would answer in a millisecond and "wrong password" in 30, and the difference would tell an attacker which emails have accounts. The message is the same for both for the same reason. (Returning `409 Email taken` from `/register` still leaks whether an email is registered; apps that must prevent enumeration send a verification email instead and return a generic `202`.)
 
 ### API keys
 
@@ -623,17 +626,20 @@ def problem(status: int, detail: str | None = None,
 
 
 async def app_error(request: Request, exc: Exception):
-    assert isinstance(exc, AppError)
+    if not isinstance(exc, AppError):
+        raise exc
     return problem(exc.status, exc.detail)
 
 
 async def http_error(request: Request, exc: Exception):
-    assert isinstance(exc, HTTPException)
+    if not isinstance(exc, HTTPException):
+        raise exc
     return problem(exc.status_code, exc.detail, exc.headers)
 
 
 async def validation_error(request: Request, exc: Exception):
-    assert isinstance(exc, RequestValidationError)
+    if not isinstance(exc, RequestValidationError):
+        raise exc
     errors = [{"loc": e["loc"], "type": e["type"],
                "msg": e["msg"]} for e in exc.errors()]
     return problem(422, "Invalid request", errors=errors)
@@ -750,12 +756,12 @@ async def request_id(request: Request, call_next):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 ```
 
-Reusing an `X-Request-ID` sent by a proxy, or generating one, lets you follow one request through several services' logs; Chapter 20 adds it to structured logging. `Server-Timing` shows up in the browser's network panel.
+Reusing an `X-Request-ID` sent by a proxy, or generating one, lets you follow one request through several services' logs; Chapter 19 adds it to structured logging. `Server-Timing` shows up in the browser's network panel.
 
 ### Order
 
@@ -787,13 +793,16 @@ exit B
 'hi'
 ```
 
-That is why `app/main.py` adds `CORSMiddleware` last: outermost, it adds CORS headers even to responses produced by the middleware inside it, and browsers need those headers to read errors too. Inside all user middleware sits FastAPI's exception middleware, so `HTTPException` and your handlers have already produced a normal response when `call_next` returns; only the catch-all `Exception` handler sits at the very top, outside everything.
+That is why `app/main.py` adds `CORSMiddleware` last: outermost, it adds CORS headers even to responses produced by the middleware inside it, and browsers need those headers to read handled errors (4xx) too. Inside all user middleware sits FastAPI's exception middleware, so `HTTPException` and your handlers have already produced a normal response when `call_next` returns; only the catch-all `Exception` handler (`ServerErrorMiddleware`) sits at the very top, outside everything—which means unhandled 500 responses do not receive CORS headers from `CORSMiddleware`.
 
 ### Pure ASGI middleware
 
 `@app.middleware("http")` is convenient, but it runs on Starlette's `BaseHTTPMiddleware`, which re-wraps every response body in a new stream: extra work on each request, with limitations that Starlette's documentation lists. For anything performance-sensitive, write plain ASGI middleware: a class that wraps the next app and is itself an ASGI app `(scope, receive, send)`, like the hand-written one in Chapter 16:
 
 ```python
+from starlette.datastructures import MutableHeaders
+
+
 class SecurityHeaders:
     def __init__(self, app):
         self.app = app
@@ -801,8 +810,8 @@ class SecurityHeaders:
     async def __call__(self, scope, receive, send):
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
-                message["headers"].append(
-                    (b"x-content-type-options", b"nosniff"))
+                headers = MutableHeaders(scope=message)
+                headers["x-content-type-options"] = "nosniff"
             await send(message)
 
         if scope["type"] != "http":
@@ -920,6 +929,7 @@ async def reset() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
+    await engine.dispose()
 
 asyncio.run(reset())
 client = TestClient(app)

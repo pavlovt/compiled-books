@@ -5,7 +5,7 @@ Three projects pull the book together, one for each kind of work it covers. Each
 | Project | Builds on | What you practise |
 |---|---|---|
 | 1. `tidy`, a file organiser and backup CLI | Chapters 1–12, 15 | Typer, `pathlib`, `tomllib`, `zipfile`, logging, `tmp_path` tests |
-| 2. An expense tracker | Chapters 1–15 | CSV, `Decimal`, `re`, httpx with retries, an HTML report, Hypothesis |
+| 2. An expense tracker | Chapters 1–13, 15 | CSV, `Decimal`, `re`, httpx with retries, an HTML report, Hypothesis |
 | 3. The Bookmarks API | Chapters 16–20 | FastAPI, SQLAlchemy, Alembic, JWT auth, background work, deployment |
 
 All three projects set ruff's line length to 60 in `pyproject.toml`, so that `ruff format` keeps every line within the width of this page. In your own projects the default of 88 is the usual choice.
@@ -19,7 +19,7 @@ Every download folder ends up the same way: hundreds of files and no structure. 
 - **Typer** for commands, options and help (Chapter 12), and **logging** for details shown only with `--verbose` (Chapter 12).
 - **`pathlib`, `shutil`, `tomllib` and `zipfile`** for the file work (Chapter 11).
 - **Dataclasses** for the rule and the planned move (Chapter 6), a **context manager** that turns errors into exit codes (Chapter 7), **type hints** checked by pyright (Chapter 9), and a `src` layout with an entry point (Chapter 8).
-- **pytest** with `tmp_path`, `parametrize`, `caplog` and Typer's `CliRunner` (Chapter 15).
+- **pytest** with `tmp_path`, `parametrize`, `caplog` and Typer's `CliRunner` (Chapter 12).
 
 ### The specification
 
@@ -133,11 +133,19 @@ def parse_rule(number: int, item: Any) -> Rule:
             f"{where}: 'target' must be a string"
         )
     path = Path(target)
-    if path.is_absolute() or ".." in path.parts:
+    if (
+        not target.strip()
+        or path == Path(".")
+        or path.drive
+        or path.is_absolute()
+        or ".." in path.parts
+    ):
         raise TidyError(f"{where}: 'target' must be inside")
-    return Rule(
-        tuple(str(p).lower() for p in patterns), path
-    )
+    if not all(isinstance(p, str) for p in patterns):
+        raise TidyError(
+            f"{where}: 'match' items must be strings"
+        )
+    return Rule(tuple(p.lower() for p in patterns), path)
 
 
 def load_rules(path: Path) -> list[Rule]:
@@ -190,11 +198,13 @@ class Move:
 def unique_path(path: Path, taken: set[Path]) -> Path:
     """Return path, or add -1, -2, ... before the suffix."""
     candidate, n = path, 0
+    suffix = "".join(path.suffixes)
+    stem = (
+        path.name[: -len(suffix)] if suffix else path.name
+    )
     while candidate.exists() or candidate in taken:
         n += 1
-        candidate = path.with_name(
-            f"{path.stem}-{n}{path.suffix}"
-        )
+        candidate = path.with_name(f"{stem}-{n}{suffix}")
     return candidate
 
 
@@ -214,6 +224,11 @@ def plan_moves(
             log.debug("no rule for %s", source.name)
             continue
         wanted = folder / rule.target / source.name
+        target_dir = (folder / rule.target).resolve()
+        if not target_dir.is_relative_to(folder.resolve()):
+            raise TidyError(
+                f"target escapes folder: {rule.target}"
+            )
         destination = unique_path(wanted, taken)
         taken.add(destination)
         moves.append(Move(source, destination))
@@ -300,7 +315,7 @@ Config = Annotated[
 def reporting_errors() -> Iterator[None]:
     try:
         yield
-    except TidyError as e:
+    except (TidyError, OSError) as e:
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(2) from e
 
@@ -318,7 +333,7 @@ def main(
 
 
 def run(
-    folder: Folder, config: Path | None, execute: bool
+    folder: Path, config: Path | None, execute: bool
 ) -> None:
     with reporting_errors():
         rules = load_rules(config or folder / "tidy.toml")
@@ -615,7 +630,7 @@ def test_backup_outside_folder_only(tmp_path: Path) -> None:
         )
 ```
 
-`tests/test_cli.py` runs the real Typer app in-process with `CliRunner` (Chapter 15), capturing output and exit code without a subprocess. `test_apply_moves_and_logs` uses `caplog` for the log output. pytest already has a handler on the root logger, so the `basicConfig` call in `main` does nothing under test and `caplog.at_level` is what makes the records visible. A CLI test checks three things: the exit code, the text the user sees and the state of the disk.
+`tests/test_cli.py` runs the real Typer app in-process with `CliRunner` (Chapter 12), capturing output and exit code without a subprocess. `test_apply_moves_and_logs` uses `caplog` for the log output. pytest already has a handler on the root logger, so the `basicConfig` call in `main` does nothing under test and `caplog.at_level` is what makes the records visible. A CLI test checks three things: the exit code, the text the user sees and the state of the disk.
 
 `tests/test_cli.py`:
 
@@ -930,11 +945,19 @@ type Row = tuple[str, int, Decimal]  # category, count, sum
 def load_rules(path: Path) -> Rules:
     with path.open("rb") as f:
         table = tomllib.load(f).get("categories", {})
-    return [
-        (name, re.compile(pattern, re.IGNORECASE))
-        for name, patterns in table.items()
-        for pattern in patterns
-    ]
+    if not isinstance(table, dict):
+        raise ValueError("categories must be a table")
+    rules: Rules = []
+    for name, patterns in table.items():
+        if not isinstance(patterns, list) or not all(
+            isinstance(p, str) for p in patterns
+        ):
+            raise ValueError(f"{name}: expected list[str]")
+        for pattern in patterns:
+            rules.append(
+                (name, re.compile(pattern, re.IGNORECASE))
+            )
+    return rules
 
 
 def categorize(description: str, rules: Rules) -> str:
@@ -1087,6 +1110,8 @@ def parse_row(
     except InvalidOperation:
         msg = f"bad amount {get('amount')!r}"
         raise ValueError(msg) from None
+    if not amount.is_finite():
+        raise ValueError(f"bad amount {get('amount')!r}")
     return Transaction(
         day,
         get("description") or "(no description)",
@@ -1254,7 +1279,13 @@ class Rates:
                 )
             try:
                 data = r.json(parse_float=Decimal)
-                return Decimal(data["rates"][self.home])
+                raw = data["rates"][self.home]
+                if isinstance(raw, bool):
+                    raise TypeError("boolean rate")
+                rate = Decimal(raw)
+                if not rate.is_finite() or rate <= 0:
+                    raise ValueError("non-positive rate")
+                return rate
             except (
                 ValueError,
                 LookupError,
@@ -1345,10 +1376,20 @@ def render(template: Template) -> str:
             out.append(part)
         elif isinstance(part.value, Template):
             out.append(render(part.value))
-        elif isinstance(part.value, list):
+        elif isinstance(part.value, list) and all(
+            isinstance(item, Template)
+            for item in part.value
+        ):
             out.extend(render(item) for item in part.value)
         else:
-            text = format(part.value, part.format_spec)
+            val = part.value
+            if part.conversion == "r":
+                val = repr(val)
+            elif part.conversion == "s":
+                val = str(val)
+            elif part.conversion == "a":
+                val = ascii(val)
+            text = format(val, part.format_spec)
             out.append(html.escape(text))
     return "".join(out)
 
@@ -1462,16 +1503,32 @@ def main(
     args = parse_args(argv)
     logging.basicConfig(format="%(levelname)s %(message)s")
     period = args.month or previous_month(date.today())
+    home = args.home.upper()
     try:
         rules = load_rules(args.rules)
-        txs, problems = load(args.files, args.home)
+        txs, problems = load(args.files, home)
         for p in problems:
             log.warning("%s: %s", p.where, p.message)
         txs = [t for t in txs if f"{t.day:%Y-%m}" == period]
         with httpx.Client(
             base_url=args.rates_url, transport=transport
         ) as client:
-            txs = to_home(txs, Rates(client, args.home))
+            txs = to_home(txs, Rates(client, home))
+        rows = by_category(txs, rules)
+        print(format_month(period, rows))
+        if args.html:
+            spent = [t for t in txs if t.amount > 0]
+            largest = sorted(
+                spent, key=lambda t: t.amount, reverse=True
+            )[:5]
+            page = html_report(
+                period, rows, largest, problems
+            )
+            args.html.parent.mkdir(
+                parents=True, exist_ok=True
+            )
+            args.html.write_text(page, encoding="utf-8")
+            print(f"wrote {args.html}")
     except (
         OSError,
         tomllib.TOMLDecodeError,
@@ -1480,14 +1537,6 @@ def main(
     ) as e:
         log.error("%s", e)
         return 1
-    rows = by_category(txs, rules)
-    print(format_month(period, rows))
-    if args.html:
-        by_amount = sorted(txs, key=lambda t: t.amount)
-        largest = by_amount[::-1][:5]
-        page = html_report(period, rows, largest, problems)
-        args.html.write_text(page, encoding="utf-8")
-        print(f"wrote {args.html}")
     return 0
 ```
 
@@ -1930,12 +1979,22 @@ def test_monthly_report(write_csv, tmp_path, capsys):
     assert "bad date &#x27;x&#x27;" in html
 
 
-def test_rate_failure_exits_1(write_csv, caplog):
+def test_rate_failure_exits_1(
+    write_csv, tmp_path, caplog
+):
+    rules = tmp_path / "rules.toml"
+    rules.write_text("[categories]\n", encoding="utf-8")
     export = write_csv("a.csv", "2026-11-06,GITHUB,10,USD")
     transport = httpx.MockTransport(
         lambda request: httpx.Response(404)
     )
-    argv = [str(export), "--month", "2026-11"]
+    argv = [
+        str(export),
+        "--rules",
+        str(rules),
+        "--month",
+        "2026-11",
+    ]
     assert main(argv, transport) == 1
     assert "USD->EUR on 2026-11-06: HTTP 404" in caplog.text
 ```
@@ -2101,11 +2160,9 @@ asyncio_default_fixture_loop_scope = "function"
 
 A four-line `.gitignore` keeps out `.venv/`, `.env`, `*.db` and `__pycache__/`.
 
-### Making the pieces agree
+### Project 3 updates over the chapters
 
-Each chapter was correct about itself. Put together, the pieces disagreed in five places.
-
-**One settings class.** Chapter 19 added `database_url` and `link_timeout` to `Settings`; Chapter 20 added `environment` and the secrets directory, and showed the class without Chapter 19's fields. The merged `app/config.py` has all of them. The secrets directory moves from an argument of `Settings(...)` into `model_config`, which pydantic-settings also accepts: pyright reports `Settings(_secrets_dir=found)` as two `reportCallIssue` errors (a missing `jwt_secret` and an unknown `_secrets_dir`), while the plain `Settings()` call needs only the one `ignore` comment Chapter 18 already had.
+Chapters 19 and 20 already carry the merged `Settings`, the `BOOKMARKS_DATABASE_URL` names in `.env.example`, the `link_ok`/`checked_at` migration, the single-worker `Dockerfile` with `--no-access-log`, and the PostgreSQL service container in `ci.yml`. What Project 3 adds or tightens on top of those chapters is summarized below: `app/config.py` moves `secrets_dir` into `model_config` (so `Settings()` needs only one `# pyright: ignore[reportCallIssue]`), `migrations/env.py` passes `disable_existing_loggers=False`, `alembic.ini` adds ruff post-write hooks, `tests/conftest.py` builds the schema from Alembic and runs `alembic check`, and `smoke.py` exercises a live server end to end.
 
 ```python
 # app/config.py
@@ -2147,7 +2204,7 @@ def get_settings() -> Settings:
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 ```
 
-**One database URL.** Chapter 17's `env.py` read `DATABASE_URL`; since Chapter 19 the app reads `BOOKMARKS_DATABASE_URL`, and Chapter 20's `.env.example` still set the old name, so the API in Compose would have quietly used the SQLite default. Now `env.py` takes the URL from the same settings object as the app, which also means `alembic` reads `.env` like the server does. The `%` doubling is the `configparser` rule from Chapter 17. Below this top part come the async template's functions with its comments deleted, `connectable` renamed to `engine`, and `run_migrations_online()` folded into the last line, `asyncio.run(run_async_migrations())`:
+**One database URL.** `migrations/env.py` reads the URL from the same `get_settings()` object as the app (matching `BOOKMARKS_DATABASE_URL` in Chapter 20's `.env.example`), which also means `alembic` reads `.env` like the server does. The `%` doubling is the `configparser` rule from Chapter 17. Below this top part come the async template's functions with its comments deleted, `connectable` renamed to `engine`, and `run_migrations_online()` folded into the last line, `asyncio.run(run_async_migrations())`:
 
 ```python
 # migrations/env.py (top)
@@ -2199,7 +2256,7 @@ ruff_fix.module = ruff
 ruff_fix.options = check --fix REVISION_SCRIPT_FILENAME
 ```
 
-**The missing migration.** Chapter 19 added `link_ok` and `checked_at` to the `Bookmark` model, and its tests created tables with `create_all`, so nothing noticed that no migration added the columns. A database built with `alembic upgrade head` from Chapter 18's migrations has no such columns, and the first `POST /bookmarks` fails with `column "link_ok" of relation "bookmarks" does not exist`. With the database at Chapter 18's head, autogenerate finds exactly the two columns:
+**The link-check migration.** Chapter 19 created and tested the migration for `link_ok` and `checked_at` (while its unit-test fixture used `create_all`). Autogenerate finds exactly the two columns:
 
 ```bash
 uv run alembic revision --autogenerate \
@@ -2276,6 +2333,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+os.environ["BOOKMARKS_ENVIRONMENT"] = "test"
 os.environ["BOOKMARKS_JWT_SECRET"] = "test-secret-" * 3
 DB_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -2322,7 +2380,7 @@ BOOKMARKS_JWT_SECRET=output-of-secrets.token_hex
 BOOKMARKS_ENVIRONMENT=prod
 ```
 
-Chapter 20's image started Uvicorn with `--workers 2`. Chapter 19's "Scaling past one process" explains why that breaks the feed: each worker has its own `Feed` and its own checker, so a socket connected to one worker misses events from the other. Until the feed goes through Redis or `LISTEN`/`NOTIFY`, the container runs one worker, and you scale with more containers only after that change. The run below also showed that Uvicorn's access log prints the full WebSocket URL, token included (`"WebSocket /bookmarks/feed?token=eyJhbGciOiJIUzI1NiIs...`), and the app's own JSON request log already covers HTTP requests. The end of the `Dockerfile`:
+As in Chapter 20's `Dockerfile`, the container runs one worker with `--no-access-log` because the live feed and link checker live inside the process (Chapter 19, "Scaling past one process") and Uvicorn's access log would print the `?token=` query string of every WebSocket URL:
 
 ```dockerfile
 # Dockerfile (end)
@@ -2334,7 +2392,7 @@ CMD ["uvicorn", "app.main:app", "--no-access-log", \
      "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-Chapter 20's CI ran `pytest` with no database, so the tests could not connect. A service container gives the job a PostgreSQL whose user, password and database match the default `TEST_DATABASE_URL` in `conftest.py`. The steps are Chapter 20's:
+As in Chapter 20, CI runs a PostgreSQL service container matching the default `TEST_DATABASE_URL` in `conftest.py` (with `-d app_test` so `pg_isready` checks the right database):
 
 ```yaml
 # .github/workflows/ci.yml (top)
@@ -2358,7 +2416,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U app"
+          --health-cmd "pg_isready -U app -d app_test"
           --health-interval 2s
           --health-retries 15
 ```
@@ -2410,22 +2468,35 @@ async def main(api: httpx.AsyncClient) -> None:
     show(await api.post("/auth/register", json=user))
     form = {"username": EMAIL, "password": PASSWORD}
     r = await api.post("/auth/token", data=form)
+    r.raise_for_status()
     token = r.json()["access_token"]
     api.headers["Authorization"] = f"Bearer {token}"
 
     ws_base = API.replace("http", "ws", 1)
     feed_url = ws_base + "/bookmarks/feed"
     async with connect(f"{feed_url}?token={token}") as ws:
+        expected = 0
         for path in ["/health", "/missing"]:
             body = {
                 "url": API + path,
                 "title": path[1:],
                 "tags": ["Demo", " local "],
             }
-            show(await api.post("/bookmarks", json=body))
-        show(await api.post("/bookmarks/check-links"))
-        for _ in range(6):
-            event = json.loads(await ws.recv())
+            created = await api.post(
+                "/bookmarks", json=body
+            )
+            show(created)
+            if created.status_code == 201:
+                expected += 2
+        q = await api.post("/bookmarks/check-links")
+        show(q)
+        if q.status_code == 202:
+            expected += q.json()["queued"]
+        for _ in range(expected):
+            raw = await asyncio.wait_for(
+                ws.recv(), timeout=10.0
+            )
+            event = json.loads(raw)
             kind = event["event"]
             bm = event.get("bookmark", event)
             print("feed:", kind, bm["id"], bm["link_ok"])
@@ -2449,7 +2520,9 @@ async def run() -> None:
 
 
 if __name__ == "__main__":
-    API = sys.argv[1] if len(sys.argv) > 1 else API
+    API = (
+        sys.argv[1] if len(sys.argv) > 1 else API
+    ).rstrip("/")
     asyncio.run(run())
 ```
 
@@ -2540,7 +2613,13 @@ It keeps its state (the retry counters of `/flaky`) in memory, so restart it to 
 import asyncio
 from collections import Counter
 
-from fastapi import FastAPI, Header, HTTPException, Response
+from fastapi import (
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Response,
+)
 from fastapi.responses import (
     HTMLResponse,
     PlainTextResponse,
@@ -2553,8 +2632,11 @@ attempts = Counter()
 
 
 @app.get("/users")
-def list_users(response: Response, page: int = 1,
-               per_page: int = 3):
+def list_users(
+    response: Response,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(3, ge=1),
+):
     start = (page - 1) * per_page
     items = USERS[start : start + per_page]
     more = start + per_page < len(USERS)
@@ -2574,7 +2656,7 @@ def get_user(user_id: int):
 @app.get("/events")
 def events(cursor: int = 0, limit: int = 4):
     batch = list(range(cursor, min(cursor + limit, 10)))
-    nxt = batch[-1] + 1 if batch[-1] < 9 else None
+    nxt = batch[-1] + 1 if batch and batch[-1] < 9 else None
     return {"data": batch, "next_cursor": nxt}
 
 

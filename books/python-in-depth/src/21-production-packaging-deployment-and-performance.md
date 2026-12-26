@@ -102,7 +102,7 @@ CMD ["uvicorn", "app.main:app", "--no-access-log", \
 Line by line, following uv's Docker guide:
 
 - **`COPY --from=ghcr.io/astral-sh/uv:0.13`** copies the two static binaries out of uv's distroless image. Pin at least the minor version; for reproducible builds, pin the image digest (`uv@sha256:...`).
-- **`UV_COMPILE_BYTECODE=1`** writes `.pyc` files at build time. The official `python` image ships without them, so without this every container compiles the imports on its first start (2,681 files for this project).
+- **`UV_COMPILE_BYTECODE=1`** writes `.pyc` files at build time. The official `python:3.15-slim` image already ships `.pyc` files for the standard library, but `uv` skips compiling `.pyc` for installed packages by default—and because `/app` stays root-owned while running as `USER app`, the container cannot write `.pyc` at runtime, so without this flag imports would recompile on every start (2,681 files for this project).
 - **`UV_LINK_MODE=copy`**: uv normally hard-links files from its cache, but a cache mount is a different filesystem, so it copies and stops warning about it.
 - **`UV_NO_DEV=1`** is `--no-dev` for every command; **`UV_PYTHON_DOWNLOADS=0`** makes uv use the image's `/usr/local/bin/python` rather than downloading its own. That matters because the venv records the interpreter's path, and the runtime stage must have Python at the same place: use the same base image in both stages.
 - **The two `uv sync` steps** are the Python version of copying `package.json` before the source. The first sees only the lock file and `pyproject.toml` (bind-mounted, not copied, so they do not create a layer), installs every dependency and is cached by Docker until the lock changes. The second runs after `COPY . /app` and has almost nothing left to do. A code change rebuilds in seconds.
@@ -252,7 +252,7 @@ $ gunicorn app.main:app -w 4 \
 
 Gunicorn does not run on Windows at all: importing it fails with `ModuleNotFoundError: Standard library module 'fcntl' was not found` (3.15's new wording for a missing standard library module; 3.14 says `No module named 'fcntl'`). That command was therefore not run for this chapter. In a Linux container, use either; for new projects `uvicorn --workers` is simpler.
 
-> **Coming from JS/TS.** `uvicorn --workers 4` plays the role of Node's `cluster` module or `pm2 start app.js -i 4`: one process per core sharing a port, restarted when they die. Gunicorn is the closer match to PM2 as a separate supervisor. The reason is the same in both languages: one event loop uses one core. With the free-threaded build (Chapter 1), threads can use several cores in one process, but servers and libraries are only starting to rely on it.
+> **Coming from JS/TS.** `uvicorn --workers 4` plays the role of Node's `cluster` module or `pm2 start app.js -i 4`: one process per core sharing a port, restarted when they die. Gunicorn is the closer match to PM2 as a separate supervisor. The reason is the same in both languages: one event loop uses one core. With the free-threaded build (Chapters 1 and 14), threads can use several cores in one process, but servers and libraries are only starting to rely on it.
 
 ### Behind a reverse proxy
 
@@ -266,9 +266,8 @@ app = FastAPI()
 
 @app.get("/whoami")
 def whoami(request: Request):
-    assert request.client
-    return {"client": request.client.host,
-            "url": str(request.url)}
+    host = request.client.host if request.client else ""
+    return {"client": host, "url": str(request.url)}
 ```
 
 With the server started as `uvicorn proxy:app --port 8022 --root-path /api`, a direct request and one carrying a proxy's headers:
@@ -284,14 +283,14 @@ $ curl -H "X-Forwarded-For: 203.0.113.9" \
  "url":"https://bookmarks.example/api/whoami"}
 ```
 
-The second request came from `127.0.0.1`, which is trusted, so the headers were applied. The same request to a server started with `--forwarded-allow-ips 10.0.0.1` keeps the real peer and the plain scheme:
+The second request came from `127.0.0.1`, which is trusted, so the headers were applied. The same request to a server started with `--forwarded-allow-ips 10.0.0.1` (and without `--root-path /api`) keeps the real peer and the plain scheme:
 
 ```text
 {"client":"127.0.0.1",
  "url":"http://bookmarks.example/whoami"}
 ```
 
-That is the protection: without it, any client could claim any IP address and defeat IP-based rate limits and audit logs. Trust exactly your proxy's address. `"*"`, as in the Compose file, is acceptable only when nothing but the proxy can reach the port.
+That is the protection: without it, any client could claim any IP address and defeat IP-based rate limits and audit logs. Trust exactly your proxy's address. `"*"`, as in the Compose file (needed because Docker forwards host proxy traffic from the bridge gateway IP rather than `127.0.0.1`), is acceptable only when nothing but the proxy can reach the port.
 
 `--root-path /api` handles the other common proxy setup, where the proxy serves the app under a prefix and strips it before forwarding: `https://example.com/api/whoami` arrives as `/whoami`. The app still routes `/whoami` (a request for `/api/whoami` got a 404), but it generates URLs with the prefix, and the OpenAPI schema gets `"servers": [{"url": "/api"}]`, so `/docs` sends its requests to the right place. `FastAPI(root_path="/api")` does the same from code.
 
@@ -922,7 +921,7 @@ When profiling shows one hot loop of pure-Python arithmetic and better algorithm
 - **Use a library that already does it in C or Rust**: NumPy and Polars for numeric and columnar work, `re` and `str` methods instead of character loops, `hashlib`, orjson, Pydantic.
 - **Cython** compiles a Python-like language with type declarations to a C extension; good for speeding up an existing module step by step.
 - **Rust with PyO3 and maturin**: write the function in Rust, annotate it with `#[pyfunction]`, and `maturin develop` builds a wheel you import like any module. This is how Pydantic's core, orjson and Polars are built, and it gives memory safety and easy threading. `maturin` also publishes wheels for every platform from CI.
-- **The free-threaded build** (Chapter 1) lets CPU-bound threads run in parallel in one process, if your dependencies support it.
+- **The free-threaded build** (Chapters 1 and 14) lets CPU-bound threads run in parallel in one process, if your dependencies support it.
 
 All of them add a build step and a second language, so they are for measured bottlenecks, not for code that waits on the database.
 
@@ -1060,9 +1059,10 @@ def check_public_url(url: str) -> str:
             f"scheme {parts.scheme!r} not allowed")
     if not parts.hostname:
         raise ValueError("no host")
+    default_port = 443 if parts.scheme == "https" else 80
     try:
         infos = socket.getaddrinfo(
-            parts.hostname, parts.port or 80,
+            parts.hostname, parts.port or default_port,
             type=socket.SOCK_STREAM)
     except socket.gaierror as e:
         host = parts.hostname
@@ -1092,7 +1092,7 @@ localhost is ::1
 10.0.0.7 is 10.0.0.7
 ```
 
-Checking the resolved address rather than the URL text catches IPv6-mapped and other spellings of the same address. Two gaps remain: the HTTP client resolves the name again (a DNS server can answer differently the second time), and it follows redirects to internal addresses. So also turn off redirects (`follow_redirects=False` in httpx, then check each `Location` yourself) and, for the strongest protection, run the checker where the network itself blocks private ranges.
+Checking the resolved address rather than the URL text catches IPv6-mapped and other spellings of the same address. Note that `socket.getaddrinfo` blocks the calling thread: in an `async def` worker like `LinkChecker`, call `await asyncio.get_running_loop().getaddrinfo(...)` (or run `check_public_url` via `asyncio.to_thread`) so slow DNS lookups do not freeze the event loop. Two gaps remain: the HTTP client resolves the name again (a DNS server can answer differently the second time), and it follows redirects to internal addresses. So also turn off redirects (`follow_redirects=False` in httpx, then check each `Location` yourself) and, for the strongest protection, run the checker where the network itself blocks private ranges.
 
 **The rest of the list:**
 
@@ -1129,7 +1129,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U app"
+          --health-cmd "pg_isready -U app -d app_test"
           --health-interval 2s
           --health-retries 15
     steps:
@@ -1147,6 +1147,8 @@ jobs:
         run: uv run pyright
       - name: Tests
         run: uv run pytest -q
+      # Tip: also run `uv run alembic upgrade head` and
+      # `uv run alembic check` to catch missing migrations.
       - name: Audit dependencies
         run: uv audit --locked --no-dev
         env:

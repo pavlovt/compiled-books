@@ -245,16 +245,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     feed = Feed()
     async with httpx.AsyncClient(
             timeout=settings.link_timeout,
-            follow_redirects=True) as http:
+            follow_redirects=False) as http:
         checker = LinkChecker(sessions, http, feed)
         checker.start(workers=4)
         app.state.sessions = sessions
         app.state.feed = feed
         app.state.checker = checker
         log.info("started")
-        yield
-        await checker.stop()
-    await engine.dispose()
+        try:
+            yield
+        finally:
+            await checker.stop()
+            await engine.dispose()
     log.info("stopped")
 
 
@@ -262,7 +264,7 @@ app = FastAPI(title="Bookmarks API", version="0.3.0",
               lifespan=lifespan)
 ```
 
-The order of shutdown matters: the workers stop first, while the HTTP client and the engine they use are still open; then the client closes; then `engine.dispose()` closes the pooled database connections. The rest of this chapter fills in `Feed`, `LinkChecker` and `setup_logging`.
+The order of shutdown matters: the workers stop first, while the HTTP client and the engine they use are still open; then the client closes; then `engine.dispose()` closes the pooled database connections. Wrapping `yield` in `try ... finally` guarantees cleanup runs even if a task or shutdown step raises. `follow_redirects=False` avoids silently chasing redirects into private networks; Chapter 20 adds full SSRF validation of resolved IP addresses before requesting user-supplied URLs. The rest of this chapter fills in `Feed`, `LinkChecker` and `setup_logging`.
 
 ## An in-process job queue: the dead-link checker
 
@@ -323,13 +325,14 @@ class LinkChecker:
                 bookmark_id, rid = await self.queue.get()
             except asyncio.QueueShutDown:
                 return
-            request_id.set(rid)
+            token = request_id.set(rid)
             try:
                 await self.check(bookmark_id)
             except Exception:
                 log.exception("Checking %d failed",
                               bookmark_id)
             finally:
+                request_id.reset(token)
                 self.queue.task_done()
 
     async def check(self, bookmark_id: int) -> None:
@@ -348,7 +351,8 @@ class LinkChecker:
         try:
             response = await self.http.head(url)
             if response.status_code == 405:
-                response = await self.http.get(url)
+                async with self.http.stream("GET", url) as r:
+                    response = r
         except httpx.HTTPError as exc:
             log.warning("Dead link %s: %r", url, exc)
             return False
@@ -509,11 +513,15 @@ async def live_feed(websocket: WebSocket,
             send_events(websocket, inbox))
         try:
             while True:  # ignore what the client sends
-                await websocket.receive_text()
+                msg = await websocket.receive()
+                if msg["type"] == "websocket.disconnect":
+                    break
         except WebSocketDisconnect:
             pass
         finally:
             sender.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sender
 ```
 
 When the client leaves, `receive_text` raises, the `finally` block cancels the sender, and leaving the `with` block unsubscribes. An `asyncio.TaskGroup` with one task for each direction (Chapter 14) looks like the textbook answer, but under the test client it is not: the test client cancels the endpoint through AnyIO when the connection closes, and a `TaskGroup` caught by that cancellation lets a `CancelledError` escape from `websocket_connect`. The plain task and `finally` behave the same under Uvicorn and in tests.
@@ -541,8 +549,11 @@ async def stream_user_id(conn: HTTPConnection, token: str,
     if conn.scope["type"] == "websocket":
         raise WebSocketException(
             status.WS_1008_POLICY_VIOLATION, "Invalid token")
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED,
-                        "Could not validate credentials")
+    raise HTTPException(
+        status.HTTP_401_UNAUTHORIZED,
+        "Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 StreamUserId = Annotated[int, Depends(stream_user_id)]
@@ -560,7 +571,7 @@ StreamUserId = Annotated[int, Depends(stream_user_id)]
 
 Many "real-time" features only push from server to client: notifications, progress bars, a live feed. **Server-sent events** (SSE) do that over a plain HTTP response that never ends. The response has the type `text/event-stream`, and each event is a few `field: value` lines followed by an empty line. Browsers read it with the built-in `EventSource`, which also reconnects by itself and sends the last event id it saw in a `Last-Event-ID` header.
 
-FastAPI 0.168 supports SSE directly in `fastapi.sse`: declare `response_class=EventSourceResponse` and write the endpoint as an async generator. Each yielded `ServerSentEvent` is encoded for you; a yielded dict or Pydantic model becomes the `data:` line as JSON:
+FastAPI 0.168 supports SSE directly in `fastapi.sse`: declare `response_class=EventSourceResponse` and write the endpoint as an async generator. Each yielded `ServerSentEvent` is encoded for you; `data=` is **always JSON-encoded** (a dict or Pydantic model becomes JSON, and even a plain string like `data="hi"` arrives quoted as `data: "hi"`—use `raw_data="hi"` for unquoted text):
 
 ```python
 import asyncio
@@ -614,7 +625,7 @@ async def event_stream(
                                   event=event["event"])
 ```
 
-The token is a query parameter here too, because `EventSource` cannot set headers either. When the client disconnects, FastAPI stops iterating and closes the generator, which leaves the `with` block and unsubscribes. Against Uvicorn, with a WebSocket and an event stream open for the same user, saving a bookmark whose page answers 404 delivered a `created` event and then a `checked` event with `"link_ok": false` on both.
+The token is a query parameter here too, because `EventSource` cannot set headers either. When the client disconnects, FastAPI stops iterating and closes the generator, which leaves the `with` block and unsubscribes. (In production, also check a shutdown `asyncio.Event` in the loop so idle streams exit promptly instead of waiting for `--timeout-graceful-shutdown`.) Against Uvicorn, with a WebSocket and an event stream open for the same user, saving a bookmark whose page answers 404 delivered a `created` event and then a `checked` event with `"link_ok": false` on both.
 
 | | WebSocket | Server-sent events |
 |---|---|---|
@@ -702,6 +713,11 @@ def sessions(connection: AsyncConnection) -> Sessions:
     return async_sessionmaker(
         bind=connection, expire_on_commit=False,
         join_transaction_mode="create_savepoint")
+
+
+# Note: because every session shares one AsyncConnection,
+# asyncpg forbids concurrent queries on it—so tests run
+# LinkChecker with workers=1 sequentially after POST.
 
 
 def fake_web(request: httpx.Request) -> httpx.Response:
@@ -999,17 +1015,21 @@ Only the `app` loggers are configured; Uvicorn's own loggers keep their format. 
 async def log_requests(request: Request, call_next):
     rid = request.headers.get("x-request-id")
     rid = rid or uuid.uuid4().hex
-    request_id.set(rid)
+    token = request_id.set(rid)
     start = time.perf_counter()
-    response = await call_next(request)
-    took = round((time.perf_counter() - start) * 1000, 1)
-    response.headers["X-Request-ID"] = rid
-    status = response.status_code
-    access_log.info("%s %s %d", request.method,
-                    request.url.path, status,
-                    extra={"fields": {"status": status,
-                                      "ms": took}})
-    return response
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = rid
+        return response
+    finally:
+        took = round((time.perf_counter() - start) * 1000, 1)
+        access_log.info("%s %s %d", request.method,
+                        request.url.path, status,
+                        extra={"fields": {"status": status,
+                                          "ms": took}})
+        request_id.reset(token)
 ```
 
 `access_log` is `logging.getLogger("app.requests")`; the lifespan's "started" and "stopped" lines use `app.main`. This line replaces Uvicorn's access log, so run Uvicorn with `--no-access-log`. Here are the two lines from the Uvicorn run of the previous section for the `POST` that saved the dead link, reformatted across lines. The second comes from a checker worker, after the response, and carries the same id because `enqueue` passed it along:

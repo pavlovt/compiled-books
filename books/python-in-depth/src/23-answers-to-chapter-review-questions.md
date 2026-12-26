@@ -678,7 +678,7 @@
 
 14. While the class is being created, after its body has run: `type` calls `__set_name__(owner, name)` on each class attribute that defines it, passing the new class and the attribute name it was assigned to.
 
-15. The value is stored on the descriptor (`self.value`), and one descriptor object is shared by every instance of the owning class, so all instances share one value. Store it on the instance instead, with `obj.__dict__[self.name] = value` in `__set__` and `return obj.__dict__[self.name]` in `__get__`, which should also return `self` when `obj` is `None`.
+15. The value is stored on the descriptor (`self.value`), and one descriptor object is shared by every instance of the owning class, so all instances share one value. Store it on the instance instead, with `obj.__dict__[self.name] = value` in `__set__` and, in `__get__`, return `self` when `obj is None` and look up `obj.__dict__[self.name]` (converting `KeyError` to `AttributeError(self.name)` so unset reads follow the normal attribute protocol).
 
 16. A data descriptor defines `__set__` or `__delete__`; a non-data descriptor defines only `__get__`. Lookup of `obj.name`: find `name` on the type's MRO; if it is a data descriptor, call its `__get__`; else if `name` is in `obj.__dict__`, return that; else if the class attribute is a non-data descriptor, call its `__get__`, or return a plain class attribute as it is; else call `__getattr__` if defined, or raise `AttributeError`.
 
@@ -801,7 +801,7 @@
 
 ## Chapter 12: Command-Line Tools
 
-1.  `['tool.py', '-n', '3', 'a b']`: the script name, then each argument as the shell split it, all strings, with the quotes removed. Node's `process.argv` starts with the path of `node` and then the script, so the arguments start at index 2 (`process.argv.slice(2)`); in Python they start at `sys.argv[1]`.
+1.  `['tool.py', '-n', '3', 'a b']`: the script name, then each argument as the shell split it, all strings, with the quotes removed. Node's `process.argv` starts with the path of `node` and then the script, so the arguments start at index 2 (`process.argv.slice(2)`); in Python they start at `sys.argv[1:]`.
 
 2.  0, 4, 1 (after printing `failed` to stderr) and 1 (after printing the traceback).
 
@@ -926,7 +926,8 @@
     from email.utils import parsedate_to_datetime
 
     def retry_after_seconds(value):
-        if value.isdigit():
+        value = value.strip()
+        if value.isascii() and value.isdigit():
             return float(value)
         when = parsedate_to_datetime(value)
         wait = when - datetime.now(UTC)
@@ -1162,7 +1163,7 @@
 
 23. Use `Field(strict=True)` on that field, for example `n: int = Field(strict=True)` or `Annotated[int, Field(strict=True)]`, or the `Strict...` types such as `StrictInt`.
 
-24. Creating a `TypeAdapter` builds and compiles the validator and serializer, which is the expensive part. Creating it once and reusing it pays that cost once instead of on every call.
+24. Creating a `TypeAdapter` builds and compiles the validator and serialiser, which is the expensive part. Creating it once and reusing it pays that cost once instead of on every call.
 
 25. Declare `response_model=UserOut` on the decorator (keeping `-> UserInDB` for the type checker), so FastAPI filters the output to `UserOut`'s fields. Or build and return the output model yourself with the return annotation `-> UserOut`, for example `return UserOut.model_validate(user, from_attributes=True)` or `UserOut(id=user.id, email=user.email)`.
 
@@ -1328,7 +1329,7 @@
 
 13. A task copies the context when it is created. The workers were created in the lifespan, before any request, so their context holds the default `"-"`, and setting the variable in a request does not affect tasks that already exist. `enqueue` captures the id in the request and the worker sets it again for each job.
 
-14. The next `receive_*` call raises `WebSocketDisconnect`; a closed tab sends code 1001 ("going away"), a normal close is 1000. The API rejects a bad token with 1008, "policy violation".
+14. The next `receive_*` call raises `WebSocketDisconnect`; a closed tab sends code 1001 ("going away"), a normal close is 1000. The API rejects a bad token with `WebSocketException` code 1008 ("policy violation"); because it is raised before `accept()`, Uvicorn returns HTTP 403 on the wire (while `TestClient` reports `code == 1008`).
 
 15. Only a `receive_*` call reports that the client has gone. A loop that only waits on `inbox.get()` and sends would not notice a disconnect until it tried to send, which may be never if no events arrive, so the subscription and the task would stay alive. The receive loop notices at once, cancels the sender and unsubscribes.
 
