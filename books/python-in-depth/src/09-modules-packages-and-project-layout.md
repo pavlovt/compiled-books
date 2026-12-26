@@ -110,7 +110,7 @@ AttributeError: module 'random' has no attribute 'randint'
 
 followed by the hint: *consider renaming '...\random.py' since it has the same name as the standard library module named 'random' and prevents importing that standard library module*. Avoid naming your files after standard-library modules (`random`, `logging`, `email`, `test`, `types`, `queue`) or after packages you install.
 
-Underneath, the import system is pluggable: `sys.meta_path` holds **finders**, objects that locate a module and return a **loader** that creates and executes it. This is how Python imports from zip files, how editable installs can be implemented, and how tools such as pytest rewrite `assert` statements in test modules as they are imported. You rarely need to touch it, but it explains why "a module" can come from places other than a `.py` file.
+Underneath, the import system is pluggable: `sys.meta_path` holds **finders**, objects whose `find_spec()` returns a `ModuleSpec` containing a **loader** that creates and executes the module. This is how Python imports from zip files, how editable installs can be implemented, and how tools such as pytest rewrite `assert` statements in test modules as they are imported. You rarely need to touch it, but it explains why "a module" can come from places other than a `.py` file.
 
 ## Packages
 
@@ -344,7 +344,7 @@ False
 
 The rules are deliberately strict:
 
-- `lazy` is allowed only at **module top level**. Inside a function the compiler stops with `SyntaxError: lazy import not allowed inside functions`; inside `try` it says `lazy import not allowed inside try/except blocks`, and `lazy from os import *` is rejected too.
+- `lazy` is allowed only at **module top level** (top-level `if` blocks are permitted too). Inside a function the compiler stops with `SyntaxError: lazy import not allowed inside functions`; inside a class body with `SyntaxError: lazy import not allowed inside classes`; inside `try` it says `lazy import not allowed inside try/except blocks`, and `lazy from os import *` is rejected too.
 - **Errors move to first use.** `lazy import nonexistent_module` succeeds; the `ModuleNotFoundError` is raised by the line that first touches the name. That is why `try`/`except ImportError` around a lazy import is forbidden: it could never catch anything.
 - `lazy` is a **soft keyword**: it only has this meaning in front of `import` or `from`, so existing code that uses `lazy` as a variable name still works.
 - Side effects of the imported module (registering plugins, configuring logging) happen at first use, not at the import line. Don't make imports lazy if you rely on those effects.
@@ -473,7 +473,7 @@ To install a command-line tool from a project or from PyPI into its own isolated
 | Evaluation | once, cached | once, cached in `sys.modules` |
 | Cycles | often tolerated | fail on `from x import name` |
 | Lazy loading | `await import()` | `lazy import` (3.15), or import inside a function |
-| Entry point detection | `import.meta.main` | `__name__ == "__main__"` |
+| Entry point detection | `import.meta.main` (Node 24+/Deno/Bun) | `__name__ == "__main__"` |
 | Package manifest | `package.json` `exports` | `pyproject.toml`, `__init__.py` |
 
 ## Mental model checklist

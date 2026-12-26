@@ -64,9 +64,9 @@ b'{"id":1,"name":"user1"}'
 
 ## The Client: connection pooling and shared settings
 
-Each `httpx.get` call creates a client, opens a connection, sends one request and closes everything. For anything more, create an **`httpx.Client`** and reuse it. A client keeps a **connection pool**: later requests to the same host reuse the open TCP (and TLS) connection. On the local server, 100 requests took about 1.3 seconds with `httpx.get` and about 0.1 seconds through one client; with real latency and TLS handshakes the gap grows. A client also holds the shared configuration, given as `base_url=`, `headers=`, `timeout=`, `auth=` and so on, and as a context manager (`with httpx.Client(...) as client:`) it closes its connections at the end. In an application, create **one client** at startup, share it (a module-level object, or a FastAPI dependency, Chapter 18) and close it at shutdown. A client per request throws the pool away and is the most common httpx performance mistake.
+Each `httpx.get` call creates a client, opens a connection, sends one request and closes everything. For anything more, create an **`httpx.Client`** and reuse it. A client keeps a **connection pool**: later requests to the same host reuse the open TCP (and TLS) connection. On the local server, 100 requests took about 1.3 seconds with `httpx.get` and about 0.1 seconds through one client; with real latency and TLS handshakes the gap grows. A client also holds the shared configuration, given as `base_url=`, `headers=`, `timeout=`, `auth=` and so on, and as a context manager (`with httpx.Client(...) as client:`) it closes its connections at the end. In an application, create **one client** at startup, share it (a module-level object, or a FastAPI dependency with `lifespan`, Chapters 18 and 19) and close it at shutdown. A client per request throws the pool away and is the most common httpx performance mistake.
 
-> **Coming from JS/TS.** Node's `fetch` keeps a global connection pool behind the scenes. In httpx the pool belongs to a `Client` that you create and close, like an undici `Agent` or an `axios.create({ baseURL })` instance created once and passed around.
+> **Coming from JS/TS.** Node's `fetch` keeps a global connection pool behind the scenes. In httpx the pool belongs to a `Client` that you create and close, like an undici `Agent` or an `axios.create({ baseURL })` instance created once and passed around. Note a pleasant difference from `new URL`: `Client(base_url="https://api.example.com/v1")` joined with `"/users"` keeps `/v1` (`.../v1/users`), whereas `new URL("/users", "https://api.example.com/v1")` drops `/v1`.
 
 `client.build_request` builds a `Request` without sending it, which shows what httpx will put on the wire. Relative URLs are joined to `base_url`, `params` become the query string (a list repeats the key), and the body comes from one of four arguments:
 
@@ -237,7 +237,7 @@ fetched s3cret
 {'name': 'alice'}
 ```
 
-The first request went out with the expired token, got a 401 and was resent with a fresh one; the second reused the cached token. The code calling `client.get` never sees the 401.
+The first request went out with the expired token, got a 401 and was resent with a fresh one; the second reused the cached token. The code calling `client.get` never sees the 401. For `AsyncClient`, override `async_auth_flow` when refreshing over the network, and guard the refresh with an `asyncio.Lock` so concurrent 401s do not trigger duplicate refreshes.
 
 ## Event hooks
 
@@ -256,7 +256,7 @@ The first request went out with the expired token, got a 401 and was resent with
 <Response [404 Not Found]>
 ```
 
-A response hook runs before the body is read; call `response.read()` in it if you need the body. Some code bases put `raise_for_status` in the response hooks so that no call can forget it. Real programs log with `logging` (Chapter 12); httpx itself logs every request at `INFO` on the `httpx` logger.
+A response hook runs before the body is read; call `response.read()` in it if you need the body. With `AsyncClient`, event hooks must be `async def` functions (and call `await response.aread()`); passing a plain sync function raises `TypeError`. Some code bases put `raise_for_status` in the response hooks so that no call can forget it. Real programs log with `logging` (Chapter 12); httpx itself logs every request at `INFO` on the `httpx` logger.
 
 ## The async client
 
@@ -287,10 +287,14 @@ Sequentially, this takes six seconds; without the semaphore, about one. With a t
 `asyncio.TaskGroup` is the structured alternative: if one task fails, it cancels the others and raises an `ExceptionGroup` (Chapter 7) when the block ends:
 
 ```python
+>>> async def get_ok(c, url):
+...     r = await c.get(url)
+...     return r.raise_for_status()
+...
 >>> async def names(ids):
 ...     async with httpx.AsyncClient(base_url=API) as c:
 ...         async with asyncio.TaskGroup() as tg:
-...             ts = [tg.create_task(c.get(f"/users/{i}"))
+...             ts = [tg.create_task(get_ok(c, f"/users/{i}"))
 ...                   for i in ids]
 ...     return [t.result().json()["name"] for t in ts]
 ...
@@ -344,9 +348,11 @@ def get(client, url, *, attempts=4, **kwargs):
         else:
             if r.status_code not in RETRY_STATUS or last:
                 return r
-            after = r.headers.get("Retry-After", "")
-            delay = (float(after) if after.isdigit()
-                     else backoff(attempt))
+            after = r.headers.get("Retry-After", "").strip()
+            if after.isascii() and after.isdigit():
+                delay = min(float(after), 30.0)
+            else:
+                delay = backoff(attempt)
         print(f"attempt {attempt} failed, sleep {delay}")
         time.sleep(delay)
 
@@ -457,7 +463,7 @@ for _ in range(6):
 0.0 0.0 0.2 0.4 0.6 0.8
 ```
 
-The first two calls use the burst capacity; after that, one passes every 0.2 seconds. Call `acquire()` before each request or from a request hook. An async version awaits `asyncio.sleep` under an `asyncio.Lock`.
+The first two calls use the burst capacity; after that, one passes every 0.2 seconds. Call `acquire()` before each request or from a request hook. This minimal class assumes `capacity >= 1` and single-threaded use; add a `threading.Lock` when sharing a `Client` across threads, and for `AsyncClient` await `asyncio.sleep` under an `asyncio.Lock`.
 
 ## Validating responses with Pydantic
 
@@ -577,8 +583,10 @@ def should_retry(exc: Exception) -> bool | float:
         r = exc.response
         if r.status_code not in RETRY_STATUS:
             return False
-        after = r.headers.get("Retry-After", "")
-        return float(after) if after.isdigit() else True
+        after = r.headers.get("Retry-After", "").strip()
+        if after.isascii() and after.isdigit():
+            return min(float(after), 30.0)
+        return True
     return isinstance(exc, httpx.TransportError)
 
 

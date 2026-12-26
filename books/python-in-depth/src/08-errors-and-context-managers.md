@@ -193,7 +193,7 @@ NameError: name 'err' is not defined
 ValueError("invalid literal for int() with base 10: 'x'")
 ```
 
-This is the behaviour Chapter 4 listed alongside comprehension variables. The reason is that an exception holds its traceback, the traceback holds the frames, and the frames hold their local variables, which would include the exception itself: a reference cycle that would delay freeing memory. If you need the exception afterwards, assign it to another name inside the block, as `saved` does above.
+This is the behaviour Chapter 4 listed alongside comprehension variables. Python deletes `err` unconditionally when the block ends, even if a local variable with that name already existed before `try`. The reason is that an exception holds its traceback, the traceback holds the frames, and the frames hold their local variables, which would include the exception itself: a reference cycle that would delay freeing memory. If you need the exception afterwards, assign it to another name inside the block, as `saved` does above.
 
 ### Bare `except` and catching too much
 
@@ -323,7 +323,7 @@ bad port '80a'
 ValueError("invalid literal for int() with base 10: '80a'")
 ```
 
-If the exception is not caught, the traceback prints the cause first, then the line "The above exception was the direct cause of the following exception:", then the traceback of the new exception. Nothing is lost, and the last line of the output is still the exception that reached the top.
+If the exception is not caught, the traceback prints the cause first, then the line "The above exception was the direct cause of the following exception:", then the traceback of the new exception. Nothing is lost, and the last line of the output is still the exception that reached the top. Setting `__cause__` via `raise ... from err` also sets `__suppress_context__ = True`, so Python prints the explicit cause rather than the implicit `__context__`.
 
 > **Coming from JS/TS.** `raise ... from err` is `new Error(message, { cause: err })`. In JavaScript the `cause` option is optional and easy to forget; in Python the `from` form is idiomatic enough that linters (ruff's `B904`) flag a `raise` inside an `except` block that doesn't have it.
 
@@ -403,7 +403,7 @@ raise ExceptionGroup("batch", errors)
     +------------------------------------
 ```
 
-A few rules apply. A `try` statement cannot mix `except` and `except*`. `return`, `break` and `continue` are not allowed inside an `except*` block. And `except* ExceptionGroup` is a `TypeError` when it is reached. In practice you rarely build groups by hand: the place you meet them is `asyncio.TaskGroup` (Chapter 14), which collects the failures of concurrent tasks into one group, and you handle them with `except*`.
+A few rules apply. A `try` statement cannot mix `except` and `except*`. `return` is not allowed inside an `except*` block, and `break` and `continue` are disallowed when they would jump *out* of the `except*` block (a loop wholly inside `except*` may use them). `ExceptionGroup` itself inherits from both `Exception` and `BaseExceptionGroup`: `ExceptionGroup` can wrap only `Exception` instances, while `BaseExceptionGroup` is used when a group contains `BaseException` subclasses such as `KeyboardInterrupt` or `SystemExit` (so `except Exception` does not catch it). And `except* ExceptionGroup` is a `TypeError` when it is reached. In practice you rarely build groups by hand: the place you meet them is `asyncio.TaskGroup` (Chapter 14), which collects the failures of concurrent tasks into one group, and you handle them with `except*`.
 
 > **Coming from JS/TS.** `ExceptionGroup` is `AggregateError`, which `Promise.any` rejects with and which has an `.errors` array. The difference is the syntax: in JavaScript you loop over `.errors` and test each with `instanceof`, while Python's `except*` does the sorting by type and re-raises what is left.
 
@@ -723,7 +723,7 @@ Never use `assert` to validate input or enforce security rules, such as `assert 
     ```
 
 6. When does the `else` clause of a `try` statement run, and why put code there rather than at the end of the `try` body?
-7. What does this print, and in which order do the clauses run?
+7. What does this print, which clause runs, and why does the other not run?
 
     ```python
     try:

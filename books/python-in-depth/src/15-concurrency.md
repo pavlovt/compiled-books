@@ -66,7 +66,7 @@ False
 
 A thread has no return value; to get results out, put them in a shared structure or, better, use an executor (below), which wraps each call in a future. An exception in a thread does not reach the code that started it: `threading.excepthook` prints `Exception in thread Thread-1 (boom):` and the traceback to stderr, the thread dies, and the main thread carries on as if nothing happened.
 
-The interpreter waits for all non-daemon threads before it exits. A **daemon** thread (`Thread(..., daemon=True)`) is killed abruptly when the main thread ends, in the middle of whatever it was doing, so use daemon threads only for work that is safe to abandon, such as a background heartbeat, never for writing files.
+The interpreter waits for all non-daemon threads before it exits. A **daemon** thread (`Thread(..., daemon=True)`) is killed abruptly when no non-daemon threads remain, in the middle of whatever it was doing, so use daemon threads only for work that is safe to abandon, such as a background heartbeat, never for writing files.
 
 > **Coming from JS/TS.** The nearest Node equivalent is `worker_threads`, but a worker has its own isolated JavaScript heap and communicates by messages. Python threads share every object in the process, which makes them easy to start and easy to get wrong.
 
@@ -131,7 +131,7 @@ False
 >>> rlock.release(); rlock.release()
 ```
 
-Single operations on built-in containers, such as `list.append`, `dict[key] = value` or `deque.popleft`, are safe to call from several threads in both builds. Sequences of them, check-then-act (`if key not in d: d[key] = ...`) and `+=` on shared names are not.
+Single operations on built-in containers, such as `list.append`, `dict[key] = value` or `deque.popleft`, are safe to call from several threads in both builds. Sequences of them, check-then-act (`if key not in d: d[key] = ...`) and `+=` on shared names are not. When code must hold two locks at once, always acquire them in the **same global order** across every thread to prevent two-thread deadlocks (thread A holding L1 waiting on L2 while thread B holds L2 waiting on L1).
 
 ## Coordinating threads
 
@@ -300,7 +300,7 @@ Threads gain nothing. Processes are about twice as fast, not four times, because
 
 Three rules come with processes.
 
-**Everything crossing the boundary is pickled.** The function, its arguments and its result are serialised with `pickle` (Chapter 11) and sent through a pipe. Module-level functions pickle by name; lambdas, nested functions, open files, locks and sockets do not. Mapping a lambda over a process pool fails with `_pickle.PicklingError` ("Can't pickle <function <lambda> ...>: it's not found as `__main__.<lambda>`"). Large arguments are copied for every call, so send file names or ranges, not big lists.
+**Everything crossing the boundary is pickled.** The function, its arguments and its result are serialised with `pickle` (Chapter 11) and sent through a pipe. Module-level functions pickle by name; lambdas, nested functions, open files, locks and sockets do not. Mapping a lambda over a process pool fails with `_pickle.PicklingError` (`"Can't pickle <function <lambda> ...>: it's not found as __main__.<lambda>"`). Large arguments are copied for every call, so send file names or ranges, not big lists.
 
 **The main module needs the `if __name__ == "__main__":` guard.** On Windows and macOS the default **start method** is `spawn`: each worker starts a fresh interpreter and imports your main module to find the function. Without the guard, that import would create a pool of its own. Python detects this and raises `RuntimeError` in each child ("An attempt has been made to start a new process before the current process has finished its bootstrapping phase"), and the parent gets `BrokenProcessPool`. On Linux the default was `fork` until 3.13, and is `forkserver` since 3.14; it needs the guard too. Write it in every script that uses processes.
 
@@ -497,7 +497,7 @@ async def stubborn():
             print("ignoring cancel")
 ```
 
-Running it under `asyncio.timeout(0.1)` prints `ignoring cancel` once and then runs forever: the timeout fired, the cancellation was eaten, and nothing ever raises `TimeoutError`. If you must catch `CancelledError` to clean up, re-raise it with a bare `raise`. `asyncio.shield(aw)` protects an operation that must not be interrupted, such as a commit, from cancellation of the awaiting code.
+Running it under `asyncio.timeout(0.1)` prints `ignoring cancel` once and then runs forever: the timeout fired, the cancellation was eaten, and nothing ever raises `TimeoutError`. If you must catch `CancelledError` to clean up, re-raise it with a bare `raise`. `asyncio.shield(aw)` protects an operation that must not be interrupted, such as a commit, from cancellation of the awaiting code—though if the caller itself is cancelled while awaiting it, `CancelledError` is still raised in the caller while `aw` keeps running in the background.
 
 > **Coming from JS/TS.** JavaScript needs an `AbortController` passed explicitly to every function that should be cancellable, and each API has to check the signal. In Python every task is cancellable at every `await`, with no extra parameter; the price is that any `await` can raise `CancelledError`.
 
@@ -631,6 +631,16 @@ with ProcessPoolExecutor() as pool:
     total = await loop.run_in_executor(pool, checksum, data)
 ```
 
+To run many child processes concurrently without blocking the loop (Chapter 12), use `asyncio.create_subprocess_exec`:
+
+```python
+proc = await asyncio.create_subprocess_exec(
+    "git", "status",
+    stdout=asyncio.subprocess.PIPE,
+)
+out, _ = await proc.communicate()
+```
+
 The other direction, calling async code from a synchronous program, is `asyncio.run` at the top. Calling it from inside a running loop is an error; code that already runs on the loop should simply `await`. From another thread, `asyncio.run_coroutine_threadsafe(coro, loop)` submits a coroutine to a loop and returns a `concurrent.futures.Future`.
 
 ### Seeing what tasks are doing
@@ -645,7 +655,7 @@ A **subinterpreter** is a separate Python interpreter inside the same process, w
 from concurrent import interpreters
 
 interp = interpreters.create()
-interp.exec("import sys; print('hello from', __name__)")
+interp.exec("print('hello from', __name__)")
 print(interp.call(pow, 2, 10))
 q = interpreters.create_queue()
 interp.prepare_main(q=q)

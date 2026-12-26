@@ -224,7 +224,7 @@ User(name='ada', admin=False)
 
 ### Typing decorators
 
-Chapter 9 showed how `ParamSpec` types a decorator so that the decorated function keeps its checked signature: `def timed[**P, R](fn: Callable[P, R]) -> Callable[P, R]`, with the wrapper's parameters annotated as `*args: P.args, **kwargs: P.kwargs`. A decorator factory such as `retry` adds one level: `retry(times: int)` returns a `Callable[[Callable[P, R]], Callable[P, R]]`, and the inner `decorator` carries the `[**P, R]` parameters. Registering decorators that return `fn` unchanged are the easiest to type: `def register[F: Callable[..., object]](fn: F) -> F`.
+Chapter 9 showed how `ParamSpec` types a decorator so that the decorated function keeps its checked signature: `def timed[**P, R](fn: Callable[P, R]) -> Callable[P, R]`, with the wrapper's parameters annotated as `*args: P.args, **kwargs: P.kwargs`. For a decorator factory such as `retry(times: int)`, either put `[**P, R]` on the outer factory when binding per call site, or—when one factory result must decorate multiple functions with different signatures—return a `Protocol` with a generic `def __call__[**P, R](self, fn: Callable[P, R]) -> Callable[P, R]: ...` (declaring `[**P, R]` only on the inner `decorator` leaves `P` and `R` out of scope in `retry`'s return annotation). Registering decorators that return `fn` unchanged are the easiest to type: `def register[F: Callable[..., object]](fn: F) -> F`.
 
 > **Coming from JS/TS.** JavaScript decorators (the TC39 proposal at stage 3, implemented by TypeScript 5) apply only to classes and class members, never to standalone functions. They receive the decorated value plus a `context` object (`kind`, `name`, `addInitializer` and so on), and their return value replaces the member. Python's model is simpler and more general: `@expr` calls `expr` with the function or class and binds the result to the name. Any function, method or class can be decorated, and a decorator is ordinary code you can call by hand.
 
@@ -362,7 +362,7 @@ Through the class, `__get__` returns the plain function, which is why `Point.sho
 >>> K.__dict__["make"].__get__(None, K)
 <bound method K.make of <class '__main__.K'>>
 >>> K.__dict__["util"].__get__(K(), K)
-<function K.util at 0x000001F1117485C0>
+<function K.util at 0x...>
 ```
 
 **`__slots__`.** Each name in `__slots__` becomes a data descriptor on the class, a `member_descriptor` that reads and writes a fixed position inside the object instead of a `__dict__` entry:

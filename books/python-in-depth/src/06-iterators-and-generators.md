@@ -10,12 +10,12 @@ All results in this chapter were produced by CPython 3.15.2. Short examples are 
 
 Two built-in functions make up the protocol:
 
-- `iter(obj)` returns an **iterator** for `obj`. It calls `obj.__iter__()`.
+- `iter(obj)` returns an **iterator** for `obj`. It calls `obj.__iter__()` (falling back to the legacy sequence protocol, `__getitem__` from index 0 until `IndexError`, if `__iter__` is absent).
 - `next(it)` returns the next value from the iterator. It calls `it.__next__()`, which raises `StopIteration` when there are no values left.
 
 You can drive the protocol by hand:
 
-```text
+```python
 >>> it = iter([10, 20])
 >>> it
 <list_iterator object at 0x00000211034C6A40>
@@ -63,7 +63,7 @@ Two words that are easy to mix up:
 
 A list is iterable but is not an iterator. Each call to `iter(list)` creates a fresh, independent iterator with its own position:
 
-```text
+```python
 >>> nums = [1, 2, 3]
 >>> it = iter(nums)
 >>> iter(it) is it
@@ -76,7 +76,7 @@ TypeError: 'int' object is not iterable
 TypeError: 'list' object is not an iterator
 ```
 
-The `collections.abc` module names these roles as `Iterable` and `Iterator`, and you use them in type hints (Chapter 9) and `isinstance` checks: `isinstance([], abc.Iterable)` is `True`, and `isinstance([], abc.Iterator)` is `False`.
+The `collections.abc` module names these roles as `Iterable` and `Iterator`, and you use them in type hints (Chapter 9) and `isinstance` checks: after `from collections import abc`, `isinstance([], abc.Iterable)` is `True`, and `isinstance([], abc.Iterator)` is `False`.
 
 Iterating over a dict gives its keys, in insertion order; use `.items()` for key-value pairs and `.values()` for values (Chapter 3). `range` is an iterable *sequence*, not an iterator: it computes its values on demand but can be iterated as many times as you like, indexed and measured with `len`.
 
@@ -143,7 +143,7 @@ The built-in functions in this section accept any iterable. Those that produce m
 
 `zip` walks several iterables in step and yields tuples. By default it stops at the **shortest** input, silently dropping the rest. When the inputs must have the same length, pass `strict=True` and a mismatch raises an error instead of losing data:
 
-```text
+```python
 >>> names = ["ada", "alan", "grace"]
 >>> years = [1815, 1912]
 >>> list(zip(names, years))
@@ -152,13 +152,13 @@ The built-in functions in this section accept any iterable. Those that produce m
 ValueError: zip() argument 2 is shorter than argument 1
 ```
 
-`zip(*pairs)` is the inverse operation: with `pairs = [("a", 1), ("b", 2)]`, `letters, numbers = zip(*pairs)` gives `('a', 'b')` and `(1, 2)`. `dict(zip(keys, values))` is the usual way to build a dict from two parallel lists, and `itertools.zip_longest` pads the shorter inputs instead of stopping.
+`zip(*pairs)` is the inverse operation: with `pairs = [("a", 1), ("b", 2)]`, `letters, numbers = zip(*pairs)` gives `('a', 'b')` and `(1, 2)` (watch out for empty input: `zip(*[])` yields nothing and unpacking raises `ValueError`). `dict(zip(keys, values))` is the usual way to build a dict from two parallel lists, and `itertools.zip_longest` pads the shorter inputs instead of stopping.
 
 ### `enumerate` and `reversed`
 
 `enumerate(iterable, start=0)` yields `(index, item)` pairs; Chapter 2 showed it in a `for` loop. `reversed(seq)` iterates backwards, but only over objects that know their length and support indexing (or define `__reversed__`). A generator has neither:
 
-```text
+```python
 >>> list(enumerate("abc", start=1))
 [(1, 'a'), (2, 'b'), (3, 'c')]
 >>> list(reversed(range(3)))
@@ -205,7 +205,7 @@ False
 
 `sum(iterable, start=0)` adds numbers. It refuses strings and tells you what to use instead, and on floats it uses compensated summation (since 3.12), so it is more accurate than a hand-written loop:
 
-```text
+```python
 >>> sum([0.1] * 10)
 1.0
 >>> sum(["a", "b"], "")
@@ -216,7 +216,7 @@ Adding the same ten values with `total += x` in a loop gives `0.9999999999999999
 
 `min` and `max` take either several arguments or one iterable. With an iterable they accept a `key` function, the same idea as the `key` of `sorted` (Chapter 3), and a `default` for the empty case; without `default`, an empty iterable is an error:
 
-```text
+```python
 >>> words = ["kiwi", "fig", "banana"]
 >>> max(words, key=len)
 'banana'
@@ -231,7 +231,7 @@ ValueError: max() iterable argument is empty
 
 A **generator function** is a function whose body contains `yield`. Calling it does not run the body; it returns a **generator object**, an iterator. Each `next()` runs the body until the next `yield`, hands out the yielded value, and freezes the function, local variables and position included, until the next call. When the body finishes, the generator raises `StopIteration`:
 
-```text
+```python
 >>> def countdown(n):
 ...     print("starting")
 ...     while n > 0:
@@ -326,7 +326,7 @@ The difference from a list comprehension is memory. A list holds every element a
 
 One part of a generator expression runs immediately: the iterable of the *first* `for` clause is evaluated when the expression is created. Everything else, including the conditions and the expression itself, runs lazily:
 
-```text
+```python
 >>> gen = (x for x in 42)
 TypeError: 'int' object is not iterable
 >>> gen = (1 / d for d in [1, 0])
@@ -373,7 +373,7 @@ def parse(lines: Iterable[str]) -> Iterator[dict]:
         parts = line.split()
         if len(parts) != 5:
             continue  # skip malformed lines
-        ts, method, path, status, ms = parts
+        _ts, method, path, status, ms = parts
         yield {
             "method": method,
             "path": path,
@@ -453,7 +453,7 @@ Iterators cannot be indexed or sliced (`gen[:3]` raises `TypeError: 'generator' 
 
 `batched(iterable, n)` (3.12) yields tuples of `n` items, with a shorter final batch. It is the tool for sending rows to a database or an API in chunks. Since 3.13, `strict=True` turns a short final batch into an error:
 
-```text
+```python
 >>> from itertools import batched
 >>> list(batched(range(7), 3))
 [(0, 1, 2), (3, 4, 5), (6,)]
@@ -557,7 +557,7 @@ These replace nested loops over the same or several collections:
 
 `reduce(function, iterable, initial)` folds an iterable into one value, like JavaScript's `array.reduce`. Note the argument order: function first, then the iterable, then the optional initial value. Without an initial value, an empty input is an error:
 
-```text
+```python
 >>> from functools import reduce
 >>> reduce(lambda acc, n: acc * n, [1, 2, 3, 4])
 24
@@ -583,7 +583,7 @@ For a list of a few thousand items, none of this matters, and a list is easier t
 
 A function that walks its argument twice works with a list and quietly breaks with a generator:
 
-```text
+```python
 >>> def stats(values):
 ...     return min(values), max(values)
 ...
@@ -622,21 +622,27 @@ The first call saved nothing and raised no error. This is how a stray `yield` (o
 Code at the top of a generator function, such as argument validation, runs on the first `next()`, not when the function is called. The error then appears wherever the generator is first consumed. The fix is to split the function: an ordinary function validates eagerly and returns a generator built by a helper:
 
 ```python
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from itertools import islice
 
 
-def parse_ints(lines: list[str]) -> Iterator[int]:
-    if not isinstance(lines, list):
-        raise TypeError("lines must be a list")
-    return _parse(lines)
+def chunks[T](
+    items: Iterable[T], size: int
+) -> Iterator[tuple[T, ...]]:
+    if size <= 0:
+        raise ValueError("size must be positive")
+    return _chunks(items, size)
 
 
-def _parse(lines: list[str]) -> Iterator[int]:
-    for line in lines:
-        yield int(line)
+def _chunks[T](
+    items: Iterable[T], size: int
+) -> Iterator[tuple[T, ...]]:
+    it = iter(items)
+    while batch := tuple(islice(it, size)):
+        yield batch
 ```
 
-Now `parse_ints("oops")` raises `TypeError` at the call. Because `parse_ints` contains no `yield`, it is an ordinary function.
+Now `chunks(range(5), 0)` raises `ValueError` at the call, while still accepting any iterable (lists, generators, files). Because `chunks` contains no `yield`, it is an ordinary function.
 
 ### Pitfall: the source changes underneath
 

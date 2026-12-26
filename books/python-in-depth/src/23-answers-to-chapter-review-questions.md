@@ -140,7 +140,7 @@
 
 3.  `()` is an empty tuple; `(1)` is the integer `1` in parentheses; `(1,)` is a one-element tuple. The comma makes the tuple.
 
-4.  The second line raises `TypeError: 'tuple' object does not support item assignment`, but only after the list has been extended in place, so `print(t)` (run after catching the error) shows `(1, [2, 3])`. `+=` first calls the list's in-place extend, then tries to store the result back into the tuple.
+4.  It prints `TypeError` and then `(1, [2, 3])`. `+=` first calls the list's in-place extend (which succeeds), then tries to store the result back into the tuple (which raises `TypeError: 'tuple' object does not support item assignment`). Because the error is caught, `print(t)` runs and shows the mutated list.
 
 5.  Dict keys must be hashable, and a hash must not change while the object is in the dict. A tuple is immutable and hashable when all its items are; a list can change, so it is unhashable. `(1, [2])` is not usable: hashing it hashes the list inside and raises `TypeError: unhashable type: 'list'`.
 

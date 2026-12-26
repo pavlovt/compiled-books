@@ -360,7 +360,7 @@ Use wide scopes for expensive resources that tests do not change, such as a data
 
 When tests need several differently configured objects, a fixture can return a **factory** function instead of an object; `make_cart` in the worked example is one.
 
-`monkeypatch` changes the environment for one test and undoes every change afterwards: `setenv` and `delenv` for environment variables (`delenv(name, raising=False)` when it may be unset), `setattr` and `delattr` for attributes of modules, classes and objects, `setitem` for dictionaries, `chdir` for the working directory and `syspath_prepend` for `sys.path`. A fixture with `autouse=True` applies to every test in its scope without being named. Together they make a useful guard: this fixture makes any real HTTP request from a test fail. Add this to `tests/conftest.py`:
+`monkeypatch` changes the environment for one test and undoes every change afterwards: `setenv` and `delenv` for environment variables (`delenv(name, raising=False)` when it may be unset), `setattr` and `delattr` for attributes of modules, classes and objects, `setitem` for dictionaries, `chdir` for the working directory and `syspath_prepend` for `sys.path`. A fixture with `autouse=True` applies to every test in its scope without being named. Together they make a useful guard: this fixture makes any real `httpx` request (sync or async) from a test fail (it does not intercept `urllib` or raw sockets). Add this to `tests/conftest.py`:
 
 ```python
 @pytest.fixture(autouse=True)
@@ -368,8 +368,15 @@ def no_network(monkeypatch):
     def refuse(self, request):
         raise RuntimeError(f"network call: {request.url}")
 
+    async def arefuse(self, request):
+        raise RuntimeError(f"network call: {request.url}")
+
     monkeypatch.setattr(
         "httpx.HTTPTransport.handle_request", refuse)
+    monkeypatch.setattr(
+        "httpx.AsyncHTTPTransport.handle_async_request",
+        arefuse,
+    )
 ```
 
 Other built-in fixtures include `request` (the requesting test's context, used by parametrized fixtures), `recwarn` (captured warnings; `pytest.warns` is the context-manager form), `tmp_path_factory`, `pytestconfig` and `cache`. `uv run pytest --fixtures` lists every fixture available to the project, with its docstring.
@@ -846,7 +853,7 @@ uv run pytest -q tests/test_split.py
 
 `@example(total=Decimal("0.01"), parts=2)` under `@given` would keep the shrunk failure as a permanent test case: explicit examples always run first.
 
-Hypothesis is a search, not a proof. A third property for `parse_price`, `@given(st.text())` with a body that accepts only `ValueError`, found `parse_price("NAN")` raising `decimal.InvalidOperation` (`Decimal` accepts the word, then refuses to compare it with `0`), but only on one of two runs, because random text rarely spells `nan` or `inf`. When you know the dangerous inputs, add them with `@example`.
+Hypothesis is a search, not a proof. A third property for `parse_price`, `@given(st.text())` with a body that accepts only `ValueError`, found `parse_price("NAN")` raising `decimal.InvalidOperation` (`Decimal` accepts the word, then refuses to compare it with `0`; `"Infinity"` and huge exponents like `"1e30"` fail similarly in `quantize()`), but only on one of two runs, because random text rarely spells `nan` or `inf`. Guard with `if not value.is_finite() or value < 0: raise ValueError(...)`, and add known dangerous inputs with `@example`.
 
 Three kinds of property cover most needs:
 
@@ -1053,7 +1060,7 @@ def test_free_cart_is_not_charged(make_cart, gateway):
     gateway.charge.assert_not_called()
 
 
-items = st.builds(
+item_strategy = st.builds(
     Item,
     sku=st.sampled_from(["A1", "B2"]),
     price=st.decimals(min_value=0, max_value=500, places=2),
@@ -1061,7 +1068,7 @@ items = st.builds(
 )
 
 
-@given(st.lists(items, max_size=5),
+@given(st.lists(item_strategy, max_size=5),
        st.sampled_from([None, *COUPONS]))
 def test_total_in_range(items, coupon):
     cart = Cart(items, coupon)

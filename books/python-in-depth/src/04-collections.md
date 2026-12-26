@@ -31,14 +31,14 @@ A `list` is an ordered, mutable sequence of references to objects of any type. U
 Slicing works as it does on strings (Chapter 2), always returns a new list, and on the left of an assignment replaces a range in place. `del` removes an item or a slice:
 
 ```python
->>> letters = [0, 1, 2, 3, 4]
->>> letters[::2], letters[-2:]
+>>> nums = [0, 1, 2, 3, 4]
+>>> nums[::2], nums[-2:]
 ([0, 2, 4], [3, 4])
->>> letters[1:3] = ["a"]
->>> letters
+>>> nums[1:3] = ["a"]
+>>> nums
 [0, 'a', 3, 4]
->>> del letters[0]
->>> letters
+>>> del nums[0]
+>>> nums
 ['a', 3, 4]
 ```
 
@@ -130,7 +130,7 @@ Keys can be any hashable object: strings, numbers, tuples, `frozenset`s, `None`,
 
 ### Merging
 
-`|` merges two dicts into a new one and `|=` updates in place (both since 3.9). On duplicate keys the right-hand side wins, and the left-hand side's key order is kept. `update` is the method form of `|=`, and `**` unpacking in a dict literal does the same job as JavaScript's object spread:
+`|` merges two dicts into a new one and `|=` updates in place (both since 3.9). On duplicate keys the right-hand side wins, and the left-hand side's key order is kept. `update` is the method form of `|=` (and also accepts keyword arguments such as `d.update(port=8080)`, which `|=` does not), and `**` unpacking in a dict literal does the same job as JavaScript's object spread:
 
 ```python
 >>> defaults = {"host": "localhost", "port": 80}
@@ -142,7 +142,7 @@ Keys can be any hashable object: strings, numbers, tuples, `frozenset`s, `None`,
 
 ### Iteration and views
 
-Iterating over a dict yields its keys. `keys()`, `values()` and `items()` return **views**: lightweight, live objects that reflect later changes to the dict, not copies. Key views and item views also behave like sets:
+Iterating over a dict yields its keys. `keys()`, `values()` and `items()` return **views**: lightweight, live objects that reflect later changes to the dict, not copies. Key views behave like sets, and item views do too when all values in the dict are hashable (`{"a": [1]}.items() & {("a", 1)}` raises `TypeError`):
 
 ```python
 >>> prices = {"tea": 3, "coffee": 4}
@@ -375,7 +375,7 @@ Assignment never copies (Chapter 2). Two names bound to the same list see each o
 
 All the everyday copying idioms are shallow: `lst.copy()`, `lst[:]`, `list(lst)`, `d.copy()`, `dict(d)`, `{**d}`, `set(s)` and `copy.copy(x)`. Use `copy.deepcopy` when nested mutable data must be independent. It handles shared references and cycles correctly, and it is slow on large structures; often the better design is to build new data instead of copying and then changing old data.
 
-> **Coming from JS/TS.** `[...arr]` and `{...obj}` are shallow copies, like `list(arr)` and `{**obj}`. `copy.deepcopy` plays the role of `structuredClone`, but it copies any Python object, including class instances, unless the class overrides how it is copied.
+> **Coming from JS/TS.** `[...arr]` and `{...obj}` are shallow copies, like `list(arr)` and `{**obj}`. `copy.deepcopy` plays the role of `structuredClone` and handles class instances too (unless a class overrides copying), though open files, locks, sockets, generators and tracebacks raise `TypeError`, and modules, functions and classes are returned unchanged.
 
 ### Sharp edges
 
@@ -491,7 +491,7 @@ Counter({'i': 4, 's': 4, 'p': 2, 'm': 1})
 Counter({'a': 2})
 ```
 
-`update` adds counts (it does not replace them as `dict.update` would), `total()` sums them, and `+` and `-` combine counters, with `-` dropping results that are zero or negative. Counting words in a file is `Counter(text.split())`.
+`update` adds counts (it does not replace them as `dict.update` would), `total()` sums them, and both `+` and `-` combine counters while dropping results that are zero or negative. Counting words in a file is `Counter(text.split())`.
 
 ### defaultdict
 
@@ -584,7 +584,11 @@ def run(command: str) -> str:
             return f"dropping {', '.join(items)}"
         case [verb, *_]:
             return f"unknown command {verb!r}"
+        case _:
+            return "empty"
 ```
+
+(The final `case _:` is unreachable at run time for a `list[str]`, since `[]` and `[verb, *_]` cover every length, but keeps type checkers such as pyright from reporting a missing return path.)
 
 ```python
 >>> run("go north")
@@ -667,11 +671,14 @@ A mapping pattern never matches because of missing keys alone: `{"type": "scroll
 1. What does `nums = [3, 1, 2]; nums = nums.sort(); print(nums)` print, and why?
 2. Which list operations are O(1) and which are O(n): `append`, `pop()`, `pop(0)`, `insert(0, x)`, `x in lst`, `lst[i]`?
 3. What are the types of `()`, `(1)` and `(1,)`?
-4. What does this print, and does the second line raise?
+4. What does this print, and why is `t` modified even though an exception is raised?
 
    ```python
    t = (1, [2])
-   t[1] += [3]
+   try:
+       t[1] += [3]
+   except TypeError as e:
+       print(type(e).__name__)
    print(t)
    ```
 

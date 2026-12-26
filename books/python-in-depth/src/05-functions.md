@@ -173,16 +173,16 @@ Without the `/`, that call would fail with "got multiple values for argument 'na
 All the kinds can appear together, always in this order: positional-only, then normal, then `*args` (or a bare `*`), then keyword-only, then `**kwargs`. Defaults may appear in each group, subject to the rule that a positional parameter without a default cannot follow one with a default:
 
 ```python
->>> def f(a, b, /, c, d=4, *args, e, f=6, **kwargs):
+>>> def demo(a, b, /, c, d=4, *args, e, f=6, **kwargs):
 ...     return a, b, c, d, args, e, f, kwargs
->>> f(1, 2, 3, e=5)
+>>> demo(1, 2, 3, e=5)
 (1, 2, 3, 4, (), 5, 6, {})
->>> f(1, 2, c=3, d=40, e=5, g=7)
+>>> demo(1, 2, c=3, d=40, e=5, g=7)
 (1, 2, 3, 40, (), 5, 6, {'g': 7})
->>> f(1, 2, 3, 4, 99, 100, e=5)
+>>> demo(1, 2, 3, 4, 99, 100, e=5)
 (1, 2, 3, 4, (99, 100), 5, 6, {})
 >>> import inspect
->>> inspect.signature(f)
+>>> inspect.signature(demo)
 <Signature (a, b, /, c, d=4, *args, e, f=6, **kwargs)>
 ```
 
@@ -404,7 +404,7 @@ The name in `except ... as err` is the other special case. Python deletes it at 
 
 > **Coming from JS/TS.** Every Python variable behaves roughly like a `var` in JavaScript: scoped to the function, not the block. There is no `let` or `const`, and no way to declare a variable at all; assignment is declaration. Keep functions short and this rarely matters. It does matter for closures created in loops, covered next.
 
-Class bodies are a scope too, but an odd one: methods and comprehensions inside a class body cannot see the class's own names without `self.` or the class name. Chapter 6 covers this.
+Class bodies are a scope too, but an odd one: methods inside a class body cannot see the class's own names without `self.` or the class name, and comprehensions inside a class body cannot see them either (except in their **outermost iterable**, which runs in the class scope—neither `self.` nor the class name exists yet while the class body runs). Chapter 6 covers this.
 
 ## Closures
 
@@ -624,6 +624,8 @@ The rules to remember:
 - Only cache **pure** functions, whose result depends only on their arguments. Caching a function that reads a file or the clock freezes the first answer.
 - A cached result is returned as the same object every time. If it is mutable and a caller changes it, every later caller sees the change.
 - `fib.cache_clear()` empties the cache. An unbounded `cache` on a function called with ever-new arguments is a memory leak.
+- By default `typed=False`, so `f(1)`, `f(1.0)` and `f(True)` share one cache entry.
+- Never put `@lru_cache` or `@cache` directly on an instance method: `self` becomes part of the cache key, keeping every instance alive forever (a classic memory leak).
 
 > **Coming from JS/TS.** JavaScript has no memoization in its standard library; you would use lodash's `memoize` or write a `Map`-based wrapper. `functools.cache` is that wrapper, built in, thread-safe and implemented in C.
 

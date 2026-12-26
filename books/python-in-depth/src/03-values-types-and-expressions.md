@@ -38,7 +38,7 @@ Use `is` for exactly one thing in everyday code: comparing with singletons, abov
 1267650600228229401496703205376
 ```
 
-Integer literals can use underscores as digit separators and other bases: `1_000_000`, `0xff`, `0o17`, `0b101`. `int("42")` parses a string (surrounding whitespace is allowed), `int("ff", 16)` parses in another base, and `int("4.5")` raises `ValueError`, because `int()` parses only integer literals. `int(-3.9)` *truncates* a float toward zero, giving `-3`.
+Integer literals can use underscores as digit separators and other bases: `1_000_000`, `0xff`, `0o17`, `0b101`. `int("42")` parses a string (surrounding whitespace is allowed), `int("ff", 16)` parses in another base, and `int("4.5")` raises `ValueError`, because `int()` parses only whole-number representations (no decimal point or exponent; `int("010")` succeeds, while `int("0xff")` requires `base=0`). `int(-3.9)` *truncates* a float toward zero, giving `-3`.
 
 ### Floats
 
@@ -111,7 +111,8 @@ Decimal('0.3')
 >>> Decimal("2.675").quantize(cents, rounding=ROUND_HALF_UP)
 Decimal('2.68')
 >>> Decimal(0.1)
-Decimal('0.1000000000000000055511151231257827021181583404541015625')
+Decimal('0.100000000000000005551115123125782702118'
+        '1583404541015625')
 >>> from fractions import Fraction
 >>> Fraction(1, 3) + Fraction(1, 6)
 Fraction(1, 2)
@@ -125,7 +126,7 @@ Always build a `Decimal` from a **string**: `Decimal(0.1)` faithfully converts t
 
 ## Booleans and None
 
-`bool` has two values, `True` and `False`, and is a **subclass of `int`**: `True == 1`, `True + True == 2`, and `sum(flags)` counts the true values in a list of booleans. `None` is the single instance of `NoneType`. Both are singletons, which is why `x is None` works.
+`bool` has two values, `True` and `False`, and is a **subclass of `int`**: `True == 1`, `True + True == 2`, and `sum(flags)` counts the true values in a list of booleans. `None` is the single instance of `NoneType`. `True`, `False` and `None` are all singletons, which is why `x is None` works.
 
 The boolean operators are words: `and`, `or`, `not`. The bitwise operators `&`, `|`, `^`, `~` exist too, but on booleans they don't short-circuit, and they bind tighter than comparisons, so `a == 1 & b == 2` doesn't mean what it looks like.
 
@@ -183,11 +184,13 @@ True
 
 Ordering comparisons between unrelated types raise an error instead of guessing:
 
-```text
+```python
 >>> 1 < "a"
-TypeError: '<' not supported between instances of 'int' and 'str'
+TypeError: '<' not supported between instances
+    of 'int' and 'str'
 >>> None < 1
-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+TypeError: '<' not supported between instances
+    of 'NoneType' and 'int'
 ```
 
 Sequences compare **lexicographically**, element by element: `(1, 2) < (1, 3)` is `True`, and so is `[1, 2] == [1, 2]`. Strings compare by Unicode code point, so `"Zebra" < "apple"` is `True` (uppercase letters come first). For human-friendly sorting, sort with a key such as `str.casefold` (Chapter 3).
@@ -203,7 +206,9 @@ message = (
 )
 ```
 
-A backslash starts an escape sequence (`\n`, `\t`, `\\`, `\u00e9`). A **raw string**, `r"..."`, keeps backslashes literally, which is what you want for regular expressions and Windows paths: `r"C:\new\table"` really contains `\n` and `\t`, not a newline and a tab.
+A backslash starts an escape sequence (`\n`, `\t`, `\\`, `\u00e9`). A **raw string**, `r"..."`, keeps backslashes literally, which is what you want for regular expressions and Windows paths: `r"C:\new\table"` really contains `\n` and `\t`, not a newline and a tab. One sharp edge: a raw string cannot end with an odd number of backslashes (`r"C:\folder\"` is a `SyntaxError`); for filesystem paths, prefer `pathlib.Path` (Chapter 11).
+
+> **Coming from JS/TS.** Python also has no optional chaining (`?.`) operator. For nested dicts, use `.get()` or `match` (Chapter 3); for attributes, check `if obj is not None:` explicitly.
 
 ### Length, indexing and slicing
 
@@ -311,7 +316,7 @@ After the expression you can add a conversion (`!r` for `repr`, `!s` for `str`) 
 '   mid   |'
 ```
 
-The general shape is `[[fill]align][sign][#][0][width][,][.precision][type]`: `<`, `>` and `^` align, a number sets the width, `,` or `_` groups thousands, `.2f` means two decimals in fixed-point notation, `%` multiplies by 100 and adds a percent sign, and `b`, `o`, `x` select a base. The same specification works in `format(value, spec)` and in `str.format`. Types can define their own: `f"{when:%Y-%m-%d}"` formats a `datetime` (Chapter 11).
+The general shape is `[[fill]align][sign][z][#][0][width][grouping][.precision][type]`: `<`, `>` and `^` align, a number sets the width, `,` or `_` groups thousands, `z` coerces negative zero to positive zero, `.2f` means two decimals in fixed-point notation, `%` multiplies by 100 and adds a percent sign, and `b`, `o`, `x` select a base. The same specification works in `format(value, spec)` and in `str.format`. Types can define their own: `f"{when:%Y-%m-%d}"` formats a `datetime` (Chapter 11).
 
 A trailing `=` prints the expression too, which makes f-strings the quickest debugging tool there is:
 
@@ -359,7 +364,7 @@ def render_html(template: Template) -> str:
     return "".join(parts)
 ```
 
-`render_html(t)` returns `'Hello &lt;b&gt;Ada&lt;/b&gt;!'`. This is the same idea as tagged template literals in JavaScript: libraries for HTML, SQL and shell commands can accept a `Template` and escape or parameterise the values, which makes injection bugs much harder to write. A `Template` has no special `str()`; converting one to a string gives its `repr`, so you must pass it to something that knows how to render it.
+`render_html(t)` returns `'Hello &lt;b&gt;Ada&lt;/b&gt;!'`. Production t-string renderers should also honour `item.conversion` (`!r`, `!s`, `!a`) and `item.format_spec` (such as `:.2f`), because Python does not apply them automatically before passing `Interpolation` objects. This is the same idea as tagged template literals in JavaScript: libraries for HTML, SQL and shell commands can accept a `Template` and escape or parameterise the values, which makes injection bugs much harder to write. A `Template` has no special `str()`; converting one to a string gives its `repr`, so you must pass it to something that knows how to render it.
 
 ### Bytes and encodings
 
@@ -485,7 +490,7 @@ def describe(status: int) -> str:
             return "other"
 ```
 
-`[describe(s) for s in (200, 404, 503, 302)]` gives `['ok', 'not found', 'server error 503', 'other']`. Cases are tried in order and only the first match runs; there is no fall-through and no `break`. A bare name such as `code` is a **capture pattern**: it matches anything and binds the value, which is why the guard `if 500 <= code < 600` is needed. `_` matches anything without binding. Chapter 3 shows the real power of `match`, taking apart lists, dicts and objects by shape.
+`[describe(s) for s in (200, 404, 503, 302)]` gives `['ok', 'not found', 'server error 503', 'other']`. Cases are tried in order and only the first match runs; there is no fall-through and no `break`. A bare name such as `code` is a **capture pattern**: it matches anything and binds the value, which is why the guard `if 500 <= code < 600` is needed. `_` matches anything without binding. Chapter 3 shows the real power of `match`, taking apart lists and dicts by shape (and Chapter 6 covers matching your own classes).
 
 > **Coming from JS/TS.** The capture rule is the classic trap: `case NOT_FOUND:` with a bare name does not compare against a constant called `NOT_FOUND`; it matches everything and binds the value to that name. If other cases follow it, the compiler notices and refuses the code with `SyntaxError: name capture 'NOT_FOUND' makes remaining patterns unreachable`. As the *last* case it compiles and silently matches every value. Compare against constants with a dotted name (`case HTTPStatus.NOT_FOUND:`) or a literal.
 
@@ -535,7 +540,7 @@ def describe(status: int) -> str:
 20. Why should you not use `str.isdigit()` to decide whether `int(s)` will succeed?
 21. What is the difference between `str(obj)` and `repr(obj)`, and which one does the REPL show?
 22. Write f-strings that format `1234567.891` as `1,234,567.89`, `0.256` as `25.6%`, and `42` as an 8-digit binary number.
-23. What does `f"{x * 2 = }"` print when `x` is `10`?
+23. What does `f"{x * 2 = }"` evaluate to when `x` is `10`?
 24. What does a t-string evaluate to, and why is that safer than an f-string for building HTML or SQL?
 25. What changed about text file encodings in Python 3.15, and why should library code still pass `encoding="utf-8"`?
 26. What is `-2 ** 2`, and why?

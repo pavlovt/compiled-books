@@ -1,6 +1,6 @@
 # Command-Line Tools
 
-Part II starts with the kind of program Python is most often used for outside web servers: a command you run in a terminal, from another script or from a scheduler. This chapter builds the same small tool twice, with the standard library's `argparse` and with Typer, and then covers what turns a script into a tool you can rely on: exit codes and standard streams, logging, running other programs, configuration from the environment, scheduling and installation. It ends with a complete example with subcommands, logging, configuration and tests.
+Part II continues with the kind of program Python is most often used for outside web servers: a command you run in a terminal, from another script or from a scheduler. This chapter builds the same small tool twice, with the standard library's `argparse` and with Typer, and then covers what turns a script into a tool you can rely on: exit codes and standard streams, logging, running other programs, configuration from the environment, scheduling and installation. It ends with a complete example with subcommands, logging, configuration and tests.
 
 All output in this chapter comes from CPython 3.15.2, Typer 0.29, pydantic-settings 2.16 and uv 0.13 on Windows, with commands typed in a POSIX shell (Git Bash). Help screens are shown as they appear in a 60-column terminal.
 
@@ -93,9 +93,9 @@ TWO
 Two sharp edges:
 
 - **Buffering.** When stdout is a pipe or a file it is block-buffered, so output appears in chunks, out of order with stderr, which is line-buffered. Use `print(..., flush=True)` for progress lines, or `python -u` (`PYTHONUNBUFFERED=1`) when a supervisor reads the output live.
-- **Closed pipes.** In `python big.py | head -2`, `head` exits after two lines, the next write fails and Python prints a `BrokenPipeError` traceback. Filters meant for pipelines catch `BrokenPipeError` in `main` and exit quietly.
+- **Closed pipes.** In `python big.py | head -2`, `head` exits after two lines, the next write fails and Python prints a `BrokenPipeError` traceback. Filters meant for pipelines catch `BrokenPipeError` in `main`, redirect stdout's file descriptor to `os.devnull` (`devnull = os.open(os.devnull, os.O_WRONLY); os.dup2(devnull, sys.stdout.fileno())`), and exit quietly—without redirecting stdout, Python prints `Exception ignored on flushing sys.stdout` when shutting down.
 
-In 3.15 the standard streams use UTF-8 on every platform, because UTF-8 mode is on by default (Chapter 2); with 3.14 on Windows, redirected output is `cp1252`.
+In 3.15 the standard streams use UTF-8 on every platform, because UTF-8 mode is on by default (Chapter 2); with 3.14 on Windows, redirected output uses the active Windows ANSI code page (such as `cp1252`).
 
 ## `argparse`
 
@@ -112,8 +112,8 @@ from pathlib import Path
 def read_text(paths: list[Path]) -> str:
     if not paths:
         return sys.stdin.read()
-    return "".join(p.read_text(encoding="utf-8")
-                   for p in paths)
+    return "\n".join(p.read_text(encoding="utf-8")
+                     for p in paths)
 
 
 def cmd_count(args: argparse.Namespace) -> int:
@@ -279,7 +279,11 @@ from typing import Annotated
 
 import typer
 
-from textstat import read_text
+def read_text(paths: list[Path]) -> str:
+    if not paths:
+        return sys.stdin.read()
+    return "\n".join(p.read_text(encoding="utf-8")
+                     for p in paths)
 
 app = typer.Typer(help="Simple statistics about text.",
                   add_completion=False)
@@ -706,7 +710,8 @@ def load() -> Settings:
         return Settings()  # pyright: ignore[reportCallIssue]
     except ValidationError as e:
         for err in e.errors():
-            print(f"config: {err['loc'][0]}: {err['msg']}",
+            loc = ".".join(map(str, err["loc"])) or "config"
+            print(f"config: {loc}: {err['msg']}",
                   file=sys.stderr)
         sys.exit(2)
 
@@ -790,7 +795,8 @@ schtasks /Create /TN logsweep /SC DAILY /ST 02:30 `
 @echo off
 set LOGSWEEP_ROOT=D:\logs\myapp
 cd /d C:\tools\logsweep
-uv run --frozen logsweep clean >> sweep.log 2>&1
+"%USERPROFILE%\.local\bin\uv.exe" run --frozen ^
+    logsweep clean >> sweep.log 2>&1
 ```
 
 `schtasks /Run /TN logsweep` starts the task once for testing, `/Query` shows its status and last result, and `/Delete` removes it. By default a task runs only while you are logged on; `/RU` (or the Task Scheduler window) sets an account that runs it regardless.
@@ -860,8 +866,8 @@ def main(
         ctx.obj = Settings()
     except ValidationError as e:
         for err in e.errors():
-            log.error("config %s: %s",
-                      err["loc"][0], err["msg"])
+            loc = ".".join(map(str, err["loc"])) or "config"
+            log.error("config %s: %s", loc, err["msg"])
         raise typer.Exit(code=2)
     log.debug("root=%s days=%d", ctx.obj.root,
               ctx.obj.max_age_days)
@@ -942,6 +948,12 @@ def touch(path, age_days):
 
 
 def test_clean_deletes_only_old_files(tmp_path, monkeypatch):
+    for var in (
+        "LOGSWEEP_ROOT",
+        "LOGSWEEP_PATTERN",
+        "LOGSWEEP_MAX_AGE_DAYS",
+    ):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.chdir(tmp_path)
     touch(tmp_path / "old.log", 30)
     touch(tmp_path / "new.log", 1)

@@ -313,7 +313,7 @@ frozenset({'rating'})
 
 `isinstance(m, Movie)` raises `TypeError: TypedDict does not support instance and class checks`: there is no class to check against, only a dictionary.
 
-Assignability between `TypedDict`s is **structural**: a `Point3` with keys `x`, `y` and `z` can be passed where a `Point` with `x` and `y` is expected, because it has every key `Point` requires. A `dict[str, int]` cannot be, because nothing guarantees which keys it has. And a `TypedDict` is not a `dict[str, int]` either, since the extra keys of a `Point3` passed as a `Point` could have any type; ask for `Mapping[str, object]` when a function just reads any typed dictionary.
+Assignability between `TypedDict`s is **structural**: a `Point3` with keys `x`, `y` and `z` can be passed where a `Point` with `x` and `y` is expected, because it has every key `Point` requires. A `dict[str, int]` cannot be, because nothing guarantees which keys it has. And a `TypedDict` is not a `dict[str, int]` either—both because extra keys of a `Point3` passed as a `Point` could have any type and, even when `closed=True`, because `dict` is mutable (allowing `.clear()` or deleting required keys). Ask for `Mapping[str, object]` when a function just reads any typed dictionary.
 
 New in 3.15 (PEP 728), `class Point(TypedDict, closed=True)` says that no other keys may exist, so passing a `Point3` to it becomes an error. `extra_items=str` instead allows any other keys with `str` values, which describes dictionaries like HTTP headers or tags.
 
@@ -349,7 +349,7 @@ shutdown(File())
 shutdown(Door())
 ```
 
-`File` passes. `Door` fails with `"Door" is incompatible with protocol "SupportsClose"`, followed by the reason, `Extra parameter "force"`. This is static duck typing: the check is by shape, like a TypeScript interface. Chapter 6 compared protocols with abstract base classes; the short version is that an ABC is a base class you inherit (nominal), and a protocol is a shape a class happens to have (structural). The standard library has many small protocols ready-made, such as `collections.abc.Sized`, `Iterable`, `Hashable` and `Container`.
+`File` passes. `Door` fails with `"Door" is incompatible with protocol "SupportsClose"`, followed by the reason, `Extra parameter "force"`. This is static duck typing: the check is by shape, like a TypeScript interface. Chapter 6 compared protocols with abstract base classes; the short version is that an ABC is a base class you inherit (nominal), and a protocol is a shape a class happens to have (structural). The standard library has true `Protocol` classes such as `typing.SupportsInt` and `typing.SupportsAbs`, alongside `collections.abc` ABCs (`Sized`, `Iterable`, `Hashable`, `Container`) that behave structurally via `__subclasshook__` and typeshed.
 
 By default a protocol exists only for the checker. `@runtime_checkable` allows `isinstance` checks, but those check only that the members **exist**:
 
@@ -477,7 +477,7 @@ class Box[T]:
 
 `Box(3)` is a `Box[int]`, and `Box(3).map(str)` a `Box[str]`. `Box` automatically gets `typing.Generic` as a base class, and `Box[int]` works at run time, but nothing checks it: `Box[int]("no")` builds a box holding a string.
 
-With the new syntax the checker **infers variance** from how the class uses `T`. `Box` has a mutable attribute of type `T`, so it is invariant, and `b: Box[int] = Box("x")` is reported with `Type parameter "T@Box" is invariant`. You rarely need to think about it beyond the `list` versus `Sequence` rule above.
+With the new syntax the checker **infers variance** from how the class uses `T`. `Box` has a mutable attribute of type `T`, so it is invariant, and `b: Box[float] = Box(1)` (or `Box[object] = Box("x")`) is reported with `Type parameter "T@Box" is invariant`. You rarely need to think about it beyond the `list` versus `Sequence` rule above.
 
 ### Bounds, constraints and defaults
 

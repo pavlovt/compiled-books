@@ -22,10 +22,8 @@ You can see the bytecode with the `dis` module:
 
 ```python
 import dis
-
 def add_tax(price, rate=0.2):
     return price * (1 + rate)
-
 dis.dis(add_tax)
 ```
 
@@ -288,9 +286,9 @@ If you work without uv, the standard-library equivalent is `python -m venv .venv
 
 ### The REPL
 
-Running `python` (or `uv run python` inside a project) with no arguments starts the interactive **REPL**. Since 3.13 it has colour, multi-line editing of whole blocks, syntax highlighting, and simple commands: type `exit` or `quit` without parentheses to leave, `help` for help, F2 to browse history without the prompts and F3 for a paste mode that accepts whole blocks of code.
+Running `python` (or `uv run python` inside a project) with no arguments starts the interactive **REPL**. Since 3.13 it has colour, multi-line editing of whole blocks and simple commands: type `exit` or `quit` without parentheses to leave, `help` for help, F2 to browse history without the prompts and F3 for a paste mode that accepts whole blocks of code. Live **syntax highlighting** was added in 3.14.
 
-```text
+```python
 >>> words = "the cat and the hat".split()
 >>> words
 ['the', 'cat', 'and', 'the', 'hat']
@@ -298,7 +296,7 @@ Running `python` (or `uv run python` inside a project) with no arguments starts 
 5
 ```
 
-The REPL prints the `repr` of every expression's value, except `None`. The special name `_` holds the last value printed. Two built-in functions are worth using constantly: `help(obj)` shows documentation, and `dir(obj)` lists an object's attributes.
+The REPL prints the `repr` of every expression's value, except `None`. The special name `_` holds the last non-`None` expression result (a call such as `print(5)` prints `5` and returns `None`, leaving `_` unchanged). Two built-in functions are worth using constantly: `help(obj)` shows documentation, and `dir(obj)` lists an object's attributes.
 
 ### Scripts, modules and `__name__`
 
@@ -333,15 +331,15 @@ greet.py: __name__ is 'greet'
 Hello, Ada!
 ```
 
-The guard keeps the "run me" code from running on import, so the same file can be a reusable module and a script. It also matters for `multiprocessing`, which imports your main module again in each child process on Windows and macOS (Chapter 14).
+The guard keeps the "run me" code from running on import, so the same file can be a reusable module and a script. It also matters for `multiprocessing`: since Python 3.14, Linux defaults to `forkserver` (alongside `spawn` on Windows and macOS), so child processes re-import your main module on **all** major platforms by default (Chapter 14).
 
-`python -m name` runs a module found on `sys.path` as `__main__`. That is how you run tools that live inside an environment without knowing where their executable is: `python -m pytest`, `python -m http.server 8000`, `python -m json.tool data.json`. It also runs a package that has a `__main__.py` file.
+`python -m name` runs a module found on `sys.path` as `__main__`. That is how you run tools that live inside an environment without knowing where their executable is: `python -m pytest`, `python -m http.server 8000`, `python -m json.tool data.json`. It also puts the current working directory on `sys.path`, unlike a standalone script wrapper on `PATH`—useful when tests import a local package or module directly. It also runs a package that has a `__main__.py` file.
 
-> **Coming from JS/TS.** ES modules are also evaluated once and cached, and `import.meta.main` (Deno, Bun, recent Node) plays the role of `__name__ == "__main__"`. The difference is that Python modules are not isolated by default: `import greet` gives you the module object, and anything at its top level, including mutable state, is shared by every importer. Chapter 8 covers the import system.
+> **Coming from JS/TS.** ES modules are also singletons evaluated once and cached (so module-level mutable state is shared in both languages), and `import.meta.main` (Deno, Bun, recent Node) plays the role of `__name__ == "__main__"`. The difference is **encapsulation**: in ESM, unexported top-level bindings stay private and exports are read-only live bindings to importers; in Python, every top-level name becomes a public, mutable attribute on the module object (`import greet` lets callers read or even rebind `greet.x`). Chapter 8 covers the import system.
 
 ## Tooling
 
-Three tools cover what ESLint, Prettier and `tsc` do for you in TypeScript. Add them as development dependencies so everyone uses the same versions:
+Two tools cover what ESLint, Prettier and `tsc` do for you in TypeScript (`ruff` replaces both ESLint and Prettier; `pyright` replaces `tsc`), and a third, `pytest`, replaces Vitest or Jest. Add `ruff` and `pytest` as development dependencies so everyone uses the same versions (and run `pyright` via `uvx pyright` or add it to dev too):
 
 ```bash
 uv add --dev ruff pytest
@@ -457,7 +455,7 @@ tests\test_wordfreq.py ...                     [100%]
 ============== 3 passed in 0.03s ==============
 
 All checks passed!
-3 files already formatted
+2 files already formatted
 ```
 
 (The sample file was "The quick brown fox jumps over the lazy dog. The dog doesn't care. The fox does.") The last test compares a `Counter` with an empty `dict` literal and passes, because equality between mappings compares their contents, not their types.
@@ -513,6 +511,6 @@ The tests import `wordfreq` as an installed package. That works because `uv run`
 25. A module `tools.py` contains `print("loading tools")` at the top level and is imported by three other modules in the same program. How many times is the line printed?
 26. What is the value of `__name__` in `greet.py` when you run `python greet.py`, and when `app.py` does `import greet`?
 27. Give two reasons to use `python -m pytest` instead of `pytest`.
-28. Which three tools replace ESLint, Prettier and `tsc` in this book's setup, and where is each one configured?
+28. Which two tools replace ESLint, Prettier and `tsc` in this book's setup, which third tool replaces Vitest/Jest, and where is each one configured?
 29. In the `wordfreq` example, why does `assert count_words("") == {}` pass even though `count_words` returns a `Counter`?
 30. Why can the tests in `tests/` do `from wordfreq import count_words` without any path manipulation?

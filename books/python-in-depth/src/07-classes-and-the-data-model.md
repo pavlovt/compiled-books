@@ -50,7 +50,7 @@ A method is an ordinary function stored on the class. Reading it through an inst
 
 ### `__init__` and `__new__`
 
-Calling `Point(3, 4)` runs two steps: `Point.__new__(Point, 3, 4)` creates the object, then `__init__` initialises it. `__new__` receives the class rather than an instance and must return the new object. You almost never write it. The one common reason is subclassing an immutable type such as `float` or `tuple`, whose value is already fixed by the time `__init__` runs, so validating or transforming the value has to happen in `__new__`, which ends with `return super().__new__(cls, value)`. Singletons and instance caches are the other uses; a module-level instance or a factory function is usually simpler.
+Calling `Point(3, 4)` runs two steps: `Point.__new__(Point, 3, 4)` creates the object, then `__init__` initialises it (unless `__new__` returns an object that is not an instance of `Point`, in which case `__init__` is skipped). `__new__` receives the class rather than an instance and must return the new object. You almost never write it. The one common reason is subclassing an immutable type such as `float` or `tuple`, whose value is already fixed by the time `__init__` runs, so validating or transforming the value has to happen in `__new__`, which ends with `return super().__new__(cls, value)`. Singletons and instance caches are the other uses; a module-level instance or a factory function is usually simpler.
 
 ## Class attributes and instance attributes
 
@@ -94,9 +94,9 @@ The trap is a mutable class attribute. Mutating it through any instance changes 
 
 ### How attribute lookup works
 
-Reading `obj.name` searches the instance's `__dict__`, then the class, then the base classes in the order given by the class's `__mro__` (covered below). The first hit wins; if there is none, Python raises `AttributeError`. Writing `obj.name = value` always goes to the instance's `__dict__`. This is the JavaScript prototype chain with classes as the links; `a.species` above was found on the class until the assignment put an instance attribute in front of it.
+Reading `obj.name` searches the instance's `__dict__`, then the class, then the base classes in the order given by the class's `__mro__` (covered below). The first hit wins; if there is none, Python raises `AttributeError`. Writing `obj.name = value` normally goes to the instance's `__dict__`. This is the JavaScript prototype chain with classes as the links; `a.species` above was found on the class until the assignment put an instance attribute in front of it.
 
-Two refinements come in later sections and in Chapter 10: properties and other "data descriptors" on the class take priority over the instance `__dict__`, and a class can define `__getattr__` to handle names that lookup did not find. Classes are also open: assigning a function to `Point.label` later adds a method to every existing instance. That is called monkey-patching, and outside tests it is best avoided.
+Two refinements come in later sections and in Chapter 10: properties and other "data descriptors" on the class take priority over the instance `__dict__` on both reads and writes (and `__slots__` removes `__dict__` altogether), and a class can define `__getattr__` to handle names that lookup did not find. Classes are also open: assigning a function to `Point.label` later adds a method to every existing instance. That is called monkey-patching, and outside tests it is best avoided.
 
 ### The class body is a scope, but not an enclosing one
 
@@ -104,7 +104,7 @@ Chapter 4 promised this detail. The class body runs like a function body, and it
 
 ## The data model: special methods
 
-Every operator and many built-in functions are defined by **special methods**, also called dunder methods for their double underscores. `len(x)` calls `type(x).__len__(x)`, `a + b` calls `a.__add__(b)`, `x[k]` calls `x.__getitem__(k)`, `for` calls `__iter__`, and `with` calls `__enter__` and `__exit__` (Chapter 7). Define the method and your class supports the syntax.
+Every operator and many built-in functions are defined by **special methods**, also called dunder methods for their double underscores. `len(x)` calls `type(x).__len__(x)`, `a + b` calls `type(a).__add__(a, b)`, `x[k]` calls `type(x).__getitem__(x, k)`, `for` calls `__iter__`, and `with` calls `__enter__` and `__exit__` (Chapter 7). Define the method and your class supports the syntax.
 
 Python looks special methods up on the **type**, not on the instance, so assigning one to an instance does nothing for the operator. You never call them directly in normal code either: write `len(x)`, not `x.__len__()`.
 
@@ -153,7 +153,7 @@ None
 
 **Return `NotImplemented` for types you don't handle.** It is a special singleton (not the `NotImplementedError` exception) that tells Python to try the other operand's method, and if that also declines, to fall back to identity comparison, which gives `False`. Returning `False` yourself would stop the other type from ever handling the comparison, and raising an exception would break `x in some_list` for mixed lists. You don't need `__ne__` either: `!=` inverts the result of `__eq__`.
 
-**Defining `__eq__` makes instances unhashable.** Sets and dict keys rely on the rule that equal objects have equal hashes. The inherited hash is based on identity, which would break that rule as soon as two distinct objects compare equal, so Python sets `__hash__` to `None` in any class that defines `__eq__` without `__hash__`. Putting an instance in a set then fails with `TypeError: cannot use 'Point' as a set element (unhashable type: 'Point')`. If the object is immutable in practice, hash the same fields that `__eq__` compares. Here a subclass adds the method; it inherits `__eq__`, and the `None` rule applies only to the class that defines `__eq__`:
+**Defining `__eq__` makes instances unhashable.** Sets and dict keys rely on the rule that equal objects have equal hashes. The inherited hash is based on identity, which would break that rule as soon as two distinct objects compare equal, so Python sets `__hash__` to `None` in any class that defines `__eq__` without `__hash__`. Putting an instance in a set then fails with `TypeError: cannot use 'Point' as a set element (unhashable type: 'Point')`. If the object is immutable in practice, hash the same fields that `__eq__` compares. Here a subclass inherits `__eq__` and defines `__hash__`, overriding the inherited `None`:
 
 ```python
 >>> class HPoint(Point):
@@ -489,7 +489,7 @@ The decorator takes options. The four you will use most:
 (True, Version(major=2, minor=0, patch=0))
 ```
 
-- `frozen=True` makes assignment to fields raise an exception (`v.minor = 5` raises `dataclasses.FrozenInstanceError: cannot assign to field 'minor'`) and generates `__hash__` from the fields, so instances can be dict keys, set members and `functools.cache` arguments. The freeze is shallow: a list stored in a frozen instance can still be mutated.
+- `frozen=True` makes assignment to fields raise an exception (`v.minor = 5` raises `dataclasses.FrozenInstanceError: cannot assign to field 'minor'`) and generates `__hash__` from the fields, so instances can be dict keys, set members and `functools.cache` arguments. The freeze is shallow: a list stored in a frozen instance can still be mutated. To assign a derived field inside `__post_init__` on a frozen dataclass, call `object.__setattr__(self, "length", ...)` (Chapter 10).
 - `order=True` generates `<`, `<=`, `>` and `>=`, comparing the fields as tuples in definition order. Order the fields so that this is meaningful, or write `__lt__` yourself.
 - `slots=True` generates `__slots__` (see the end of the chapter), so instances use less memory and reject unknown attributes.
 - `kw_only=True` makes every field keyword-only in `__init__`. That also lifts the rule about defaults coming last.
@@ -554,7 +554,7 @@ Calling `cls(...)` rather than `Person(...)` matters for subclasses: `Employee.f
 
 A `@staticmethod` receives neither the instance nor the class; it is a plain function that lives in the class namespace. It is rarely needed: a module-level function does the same job and is easier to import and test. Use one when the function only makes sense alongside the class, or when subclasses should be able to override it.
 
-> **Coming from JS/TS.** A JavaScript `static` method gets the class as `this`, so it is the equivalent of a `classmethod`. JavaScript has no counterpart to `staticmethod` because it does not need one; Python needs the decorator to stop the function from being bound.
+> **Coming from JS/TS.** A JavaScript `static` method gets the class as `this`, so it is the equivalent of a `classmethod`. JavaScript has no counterpart to `staticmethod` because its `static` methods are not exposed on instances; in Python 3, accessing a plain function on the *class* does not bind it, and `@staticmethod` is needed only to stop binding when accessed through an *instance*.
 
 ## Enums
 
@@ -591,7 +591,7 @@ The `enum` module defines sets of named constants. Each member is a singleton in
 ('user is suspended', <Status.ACTIVE: 'active'>)
 ```
 
-An `IntEnum` named `Priority` with members `LOW = auto()` and `HIGH = auto()` orders and computes like integers: `Priority.HIGH > Priority.LOW` is `True` and `Priority.HIGH + 1` is `3`. `auto()` picks the value: the lowercase member name in a `StrEnum`, and 1, 2, 3 and so on in `Enum` and `IntEnum`. Use `StrEnum` for values that cross a boundary as text (API fields, database columns, CLI options); use a plain `Enum` when the values are internal and should never be mixed up with raw strings or numbers.
+An `IntEnum` named `Priority` with members `LOW = auto()` and `HIGH = auto()` orders and computes like integers: `Priority.HIGH > Priority.LOW` is `True` and `Priority.HIGH + 1` is `3`. `auto()` picks the value: the lowercase member name in a `StrEnum`, 1, 2, 3 and so on in `Enum` and `IntEnum`, and powers of two (`1, 2, 4, ...`) in `Flag` and `IntFlag`. Use `StrEnum` for values that cross a boundary as text (API fields, database columns, CLI options); use a plain `Enum` when the values are internal and should never be mixed up with raw strings or numbers.
 
 ### `Flag`
 

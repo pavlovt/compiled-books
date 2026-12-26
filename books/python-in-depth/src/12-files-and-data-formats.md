@@ -155,20 +155,30 @@ Files are **buffered**: `write` fills a buffer in memory and the operating syste
 Writing a file in place has a failure mode: if the program dies half-way, the file is truncated and the old content is gone. The safe pattern is to write a complete new file next to the target and swap it in with one rename. `Path.replace` is atomic on the same file system: a reader sees the old file or the new one, never half of either.
 
 ```python
+import os
 import tempfile
 from pathlib import Path
 
 
 def write_atomic(path, text):
-    with tempfile.NamedTemporaryFile(
-        "w", dir=path.parent, suffix=".tmp",
-        delete=False, encoding="utf-8",
-    ) as f:
-        f.write(text)
-    Path(f.name).replace(path)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", dir=path.parent, suffix=".tmp",
+            delete=False, encoding="utf-8",
+        ) as f:
+            tmp = Path(f.name)
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        tmp.replace(path)
+    except Exception:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+        raise
 ```
 
-The temporary file must be in the same folder (`dir=path.parent`): a rename across disks is a copy, which is not atomic. `delete=False` is needed because the file would otherwise be deleted when the `with` block closes it, before `replace` could move it. If `write` raises, the `.tmp` file remains; a production version removes it in an `except` clause. The worked example at the end of the chapter runs this function.
+The temporary file must be in the same folder (`dir=path.parent`): a rename across disks is a copy, which is not atomic. `delete=False` is needed because the file would otherwise be deleted when the `with` block closes it, before `replace` could move it. Cleaning up in `except` covers failures in both `write` and `replace` (such as a `PermissionError` on Windows). Note one POSIX sharp edge: `NamedTemporaryFile` always creates files with mode `0o600` (owner-only, ignoring `umask`), so if another user or daemon must read `path`, call `os.chmod(tmp, 0o644)` (or preserve the target's existing mode) before `replace`. The worked example at the end of the chapter runs this function.
 
 ## CSV
 
@@ -244,7 +254,7 @@ A dialect bundles the delimiter, quote character, line terminator and quoting ru
 
 `indent=2` and `sort_keys=True` make the output readable and stable. `dumps` and `loads` work with strings; `dump(obj, f)` and `load(f)` work with open files (text mode, `encoding="utf-8"`, since JSON is UTF-8 text). By default `dumps` escapes non-ASCII characters as `\u00e9`; pass `ensure_ascii=False` to write them as they are.
 
-> **Coming from JS/TS.** `JSON.stringify(x, null, 2)` is `json.dumps(x, indent=2)` and `JSON.parse` is `json.loads`. The differences matter. Python's `dumps` **raises** `TypeError` for anything that is not JSON-compatible, where `JSON.stringify` quietly drops `undefined` and functions and calls `toJSON` on a `Date`. Python's `json` reads and writes `NaN` and `Infinity`, which are not valid JSON, unless you pass `allow_nan=False`. Tuples become arrays, so a round trip turns a tuple into a list. Integers have no size limit: `json.loads("10000000000000000000000")` is an exact `int`, where `JSON.parse` gives a rounded double.
+> **Coming from JS/TS.** `JSON.stringify(x, null, 2)` is `json.dumps(x, indent=2)` and `JSON.parse` is `json.loads`. The differences matter. Python's `dumps` **raises** `TypeError` for anything that is not JSON-compatible, where `JSON.stringify` quietly drops `undefined` and functions and calls `toJSON` on a `Date`. Python's `json` reads and writes `NaN` and `Infinity`, which are not valid JSON, unless you pass `allow_nan=False`. Tuples become arrays, so a round trip turns a tuple into a list. Integers have no size limit in the language: `json.loads("10000000000000000000000")` is an exact `int`, where `JSON.parse` gives a rounded double (CPython does enforce a default 4,300-digit string-to-`int` DoS limit, configurable via `sys.set_int_max_str_digits`).
 
 ### Types JSON does not have
 
@@ -361,7 +371,7 @@ True
 - `copy` copies content and permissions; `copy2` also copies timestamps, which is usually right for a backup; `copyfile` copies content only.
 - `copytree(src, dst)` copies a folder and fails if `dst` exists unless `dirs_exist_ok=True`. `ignore=shutil.ignore_patterns("*.pyc")` skips names.
 - `rmtree(path)` deletes a folder and everything in it, with no confirmation and no recycle bin. Check the argument. `ignore_errors=True` hides failures, including read-only files that Windows refuses to delete.
-- `make_archive(base, format, root_dir)` builds a `zip` or `tar`/`gztar` archive and returns its path; `unpack_archive(file, folder)` reverses it. Do not unpack archives from untrusted sources without checking where the members land (`tarfile` has `filter="data"` for this).
+- `make_archive(base, format, root_dir)` builds a `zip` or `tar`/`gztar` archive and returns its path; `unpack_archive(file, folder)` reverses it. Do not unpack archives from untrusted sources without checking where the members land (for tar files, `tarfile` provides `filter="data"`, which became the default in Python 3.14 under PEP 706).
 - `which("git")` finds an executable on `PATH` or returns `None`; it is the check to run before starting a subprocess (Chapter 12).
 
 ### Temporary files and folders
@@ -374,12 +384,13 @@ True
 
 ```python
 import tempfile
+from pathlib import Path
 
 with tempfile.NamedTemporaryFile("w", suffix=".txt") as f:
     f.write("x")
     f.flush()
     try:
-        print(open(f.name, encoding="utf-8").read())
+        print(Path(f.name).read_text(encoding="utf-8"))
     except PermissionError as e:
         print("PermissionError", e.errno)
 
@@ -388,7 +399,7 @@ with tempfile.NamedTemporaryFile(
 ) as f:
     f.write("x")
     f.close()
-    print(open(f.name, encoding="utf-8").read())
+    print(Path(f.name).read_text(encoding="utf-8"))
 ```
 
 ```text
@@ -429,7 +440,7 @@ added ['b.csv']
 edited ['a.csv']
 ```
 
-A real watcher wraps this in a `while True:` loop that compares each snapshot with the previous one, acts on the differences and calls `time.sleep(1)`; removed files are `old.keys() - new.keys()`. Use `st_mtime_ns` (an integer) rather than the float `st_mtime`, and remember that timestamps have limited resolution, so two writes within a few milliseconds can look identical. Polling is portable and a one- or two-second interval costs nothing on a small folder. For large trees or instant reaction, the `watchfiles` package (which Uvicorn's `--reload` uses when it is installed, Chapter 20) subscribes to the operating system's change notifications:
+A real watcher wraps this in a `while True:` loop that compares each snapshot with the previous one, acts on the differences and calls `time.sleep(1)`; removed files are `old.keys() - new.keys()`. Use `st_mtime_ns` (an integer) rather than the float `st_mtime`, and remember that timestamps have limited resolution, so two writes within a few milliseconds can look identical. Polling is portable and a one- or two-second interval costs nothing on a small folder. For large trees or instant reaction, the `watchfiles` package (which Uvicorn's `--reload` uses when it is installed, Chapter 16) subscribes to the operating system's change notifications:
 
 ```python
 from watchfiles import watch
@@ -541,7 +552,7 @@ ValueError: time data '2026-13-01' does not match format ...
 datetime.timedelta(days=59)
 ```
 
-A `timedelta` stores days, seconds and microseconds. `.seconds` is the leftover part of the day, not the total, so use `total_seconds()` for the whole duration. There are no months or years because they have no fixed length: "one month later" needs your own rule or `dateutil.relativedelta`. Subtracting two aware datetimes gives the true elapsed time, whatever their zones. To measure how long code took, use `time.perf_counter()` or `time.monotonic()`, which do not jump when the system clock changes.
+A `timedelta` stores days, seconds and microseconds. `.seconds` is the leftover part of the day, not the total, so use `total_seconds()` for the whole duration. There are no months or years because they have no fixed length: "one month later" needs your own rule or `dateutil.relativedelta`. Subtracting two aware datetimes in UTC (or in different zones) gives the true elapsed time; when both share the same `ZoneInfo` zone, convert both to UTC first (as shown above) so DST transitions are not ignored. To measure how long code took, use `time.perf_counter()` or `time.monotonic()`, which do not jump when the system clock changes.
 
 ## Regular expressions
 
@@ -583,7 +594,7 @@ Each returns a `Match` (truthy) or `None`, so `if m := re.search(...)` is the us
 
 `findall` returns a list of strings, or, if the pattern has groups, the text of the group (one group) or a tuple of groups (several). Adding a group for grouping alone therefore changes the result's shape; use `(?:...)` for a group that should not capture. `finditer` yields `Match` objects with positions.
 
-> **Coming from JS/TS.** There is no `/g` flag: the function decides. `search` is "first match"; `findall` and `finditer` are "all matches" (`str.matchAll`). `re.sub` replaces **every** occurrence by default, where `replace` with a string pattern replaces one; pass `count=1` for the first only. There is no `lastIndex` or sticky `/y`; compiled patterns take `pos` and `endpos` arguments instead. Named groups are `(?P<name>...)`; the JavaScript spelling `(?<name>...)` is an error in Python 3.15 (`unknown extension ?<y`). Replacement templates use `\1` and `\g<name>`, not `$1`. `\d` and `\w` match Unicode digits and letters unless you pass `re.ASCII`.
+> **Coming from JS/TS.** There is no `/g` flag: the function decides. `search` is "first match"; `findall` and `finditer` are "all matches" (`str.matchAll`). `re.sub` replaces **every** occurrence by default, where `replace` with a string pattern replaces one; pass `count=1` for the first only. There is no `lastIndex` or sticky `/y`; compiled patterns take `pos` and `endpos` arguments instead. Named groups are `(?P<name>...)`; the JavaScript spelling `(?<name>...)` is an error in Python 3.15 (`unknown extension ?<n`). Replacement templates use `\1` and `\g<name>`, not `$1`. `\d` and `\w` match Unicode digits and letters unless you pass `re.ASCII`.
 
 ### Groups and substitution
 
@@ -618,7 +629,7 @@ Each returns a `Match` (truthy) or `None`, so `if m := re.search(...)` is the us
 
 The flags are `re.IGNORECASE` (`re.I`), `re.MULTILINE` (`re.M`, so `^` and `$` match at each line), `re.DOTALL` (`re.S`, so `.` matches a newline), `re.ASCII` and `re.VERBOSE`; combine them with `|`, or write `(?i)` inside the pattern. Quantifiers are **greedy** (`.+` takes as much as it can) unless followed by `?`. `re.escape` makes arbitrary text safe to embed in a pattern: use it whenever user input becomes part of a regex. `$` matches at the end of the string *and* before a final newline, so `re.search(r"a$", "a\n")` matches; use `\Z` or `fullmatch` for "the very end".
 
-`re.compile(pattern, flags)` parses a pattern once and returns a `Pattern` with the same functions as methods. Since `re` caches recent patterns, compiling is mostly a way to name a pattern and define it once at module level. With `re.VERBOSE`, whitespace and `#` comments inside the pattern are ignored, which keeps a long pattern readable (write a literal space as `[ ]`):
+`re.compile(pattern, flags)` parses a pattern once and returns a `Pattern` with the same functions as methods. Since `re` caches recent patterns, compiling is mostly a way to name a pattern and define it once at module level. **Lookaheads** match without consuming characters: `(?=...)` requires a following match (so `re.findall(r"\d(?=px)", "1px 2")` returns `['1']`), and `(?!...)` requires that it does *not* follow. With `re.VERBOSE`, whitespace and `#` comments inside the pattern are ignored, which keeps a long pattern readable (write a literal space as `[ ]`):
 
 ```python
 >>> TIME = re.compile(r"""
@@ -641,6 +652,7 @@ The script scans a folder of CSV exports named like `sales-north-2026.csv` (chec
 ```python
 import csv
 import json
+import os
 import re
 import tempfile
 from datetime import UTC, datetime
@@ -667,7 +679,9 @@ def summarise(path):
             try:
                 amount = Decimal(row["amount"])
                 stamp = to_utc(row["placed_at"])
-            except (InvalidOperation, ValueError) as e:
+            except (
+                InvalidOperation, ValueError, TypeError
+            ) as e:
                 name = type(e).__name__
                 errors.append(f"line {n}: {name}")
             else:
@@ -683,12 +697,21 @@ def summarise(path):
 
 
 def write_json_atomic(path, data):
-    with tempfile.NamedTemporaryFile(
-        "w", dir=path.parent, suffix=".tmp",
-        delete=False, encoding="utf-8",
-    ) as f:
-        json.dump(data, f, indent=2, default=str)
-    Path(f.name).replace(path)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", dir=path.parent, suffix=".tmp",
+            delete=False, encoding="utf-8",
+        ) as f:
+            tmp = Path(f.name)
+            json.dump(data, f, indent=2, default=str)
+            f.flush()
+            os.fsync(f.fileno())
+        tmp.replace(path)
+    except Exception:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+        raise
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -771,7 +794,7 @@ Points to notice:
     ```python
     with open("d.txt", "w", encoding="utf-8") as f:
         f.write("x")
-        print(open("d.txt", encoding="utf-8").read() == "x")
+        print(Path("d.txt").read_text("utf-8") == "x")
     ```
 
 11. Why does `csv` need files opened with `newline=""`? What goes wrong on Windows without it?
