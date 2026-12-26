@@ -26,7 +26,7 @@ Status: complete (December 2026). Part IV listings, the Agent SDK and Managed Ag
 
 - **3.15 wheels exist on PyPI for the whole stack:** numpy 2.5.5, pandas 3.1.2, polars 2.2.0, scipy 1.18.1, scikit-learn 1.10.0, matplotlib 3.11.2, seaborn 0.13.2, xgboost 3.5.0, lightgbm 4.7.0, torch 2.16.0, torchvision 0.29.2, transformers 5.27.1, datasets 5.2.0, accelerate 1.16.0, sentence-transformers 6.3.0, anthropic 2.24.0, mcp 2.4.0, claude-agent-sdk 0.2.199, jupyterlab 4.7.0.
 - **GPU:** an NVIDIA RTX 3060 with 12 GB, driver 616.92 (CUDA 13.4). The PyTorch `cu132` index has `torch 2.16.0+cu132` for 3.15; the `cu130` and `cu126` indexes stop at 2.14.1, so the book installs from `cu132` and shows the `[tool.uv.sources]` setup for it.
-- **Claude models (from the Claude API reference, cached 2026-11-03):** `claude-opus-5-5` (the default in the book), `claude-sonnet-5-5`, `claude-haiku-5-5` and `claude-fable-5-2`. These must be re-checked with the Models API (`client.models.list()`) when Part IV is written.
+- **Claude models (from the Claude API reference, cached 2026-11-03):** `claude-opus-5-6` (the default in the book), `claude-sonnet-5-6`, `claude-haiku-5-5` and `claude-fable-5-2`. These must be re-checked with the Models API (`client.models.list()`) when Part IV is written.
 - **API shapes the book must use, not the older ones readers will find online:**
   - adaptive thinking, with `output_config.effort` as the control; `budget_tokens` is rejected on current models;
   - no `temperature`, `top_p` or `top_k` (rejected from API version `2026-10-21`);
@@ -67,7 +67,7 @@ The same as Book 1:
 - Results that depend on random numbers use fixed seeds. "What does this print?" questions use only deterministic code: no training metrics, timings or float results that change between CPU and GPU.
 - Training results quoted in the text (accuracy, loss, time per epoch) are measured on the RTX 3060 and stated as approximate, naming the hardware.
 - **Part IV calls the paid Claude API.** The author signs in with `ant auth login` or sets `ANTHROPIC_API_KEY` themselves; Claude never enters a key. Each chapter's calls are costed with `count_tokens` and `usage` before they run, and the total stays within the $20 budget. To fit it:
-  - Listings use `claude-opus-5-5` with small `max_tokens` and low or medium effort, unless a section is about effort.
+  - Listings use `claude-opus-5-6` with small `max_tokens` and low or medium effort, unless a section is about effort.
   - Eval runs and model comparisons use small eval sets (20–30 cases) and run through the Batches API at half price.
   - Repeated context, such as the RAG document set and long system prompts, is cached.
   - Each listing is run once for the book. Re-runs happen only when the code changes.

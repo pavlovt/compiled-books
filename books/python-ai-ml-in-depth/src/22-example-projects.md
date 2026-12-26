@@ -5,7 +5,8 @@ Three projects put the book together. Each is a folder with a few modules and a 
 Each project is its own uv project. For example:
 
 ```sh
-uv init --bare churn && cd churn
+uv init --bare house-prices
+cd house-prices
 uv add scikit-learn pandas joblib "fastapi[standard]"
 uv add --dev pytest
 uv run pytest
@@ -263,18 +264,23 @@ import os
 from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Lock
 
 import joblib
 import pandas as pd
 import sklearn
 from fastapi import FastAPI, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from drift import drifted
 from train import FEATURES
 
 
 class House(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", allow_inf_nan=False
+    )
+
     MedInc: float = Field(gt=0, lt=20)
     HouseAge: float = Field(ge=0, le=100)
     AveRooms: float = Field(gt=0)
@@ -303,6 +309,7 @@ async def lifespan(app: FastAPI):
         folder / "reference.csv"
     )
     app.state.recent = deque(maxlen=1000)
+    app.state.lock = Lock()  # routes run in threads
     yield
 
 
@@ -313,7 +320,8 @@ app = FastAPI(lifespan=lifespan)
 def predict(house: House, request: Request) -> Price:
     state = request.app.state
     row = house.model_dump()
-    state.recent.append(row)
+    with state.lock:
+        state.recent.append(row)
     frame = pd.DataFrame([row], columns=FEATURES)
     return Price(
         price=round(float(state.model.predict(frame)[0])),
@@ -324,9 +332,11 @@ def predict(house: House, request: Request) -> Price:
 @app.get("/drift")
 def drift(request: Request) -> dict:
     state = request.app.state
-    if len(state.recent) < 100:
-        return {"ready": False, "seen": len(state.recent)}
-    current = pd.DataFrame(state.recent, columns=FEATURES)
+    with state.lock:
+        recent = list(state.recent)
+    if len(recent) < 100:
+        return {"ready": False, "seen": len(recent)}
+    current = pd.DataFrame(recent, columns=FEATURES)
     return {
         "ready": True,
         "drifted": drifted(state.reference, current),
@@ -422,6 +432,16 @@ def test_drift_endpoint_waits_for_data(client):
         "ready": False,
         "seen": 0,
     }
+
+
+def test_drift_endpoint_reports(client):
+    rows = houses(100, seed=3)
+    rows["MedInc"] += 5
+    for row in rows.to_dict("records"):
+        client.post("/predict", json=row)
+    body = client.get("/drift").json()
+    assert body["ready"]
+    assert "MedInc" in body["drifted"]
 ```
 
 ### Exercises
@@ -772,6 +792,7 @@ Run: uv run fastapi dev api.py
 import io
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import torch
 from fastapi import (
@@ -785,13 +806,16 @@ from PIL import Image, UnidentifiedImageError
 from model import eval_transform, load_checkpoint
 
 MAX_BYTES = 5_000_000
+# a small file can hold a huge picture; Pillow refuses
+# to open one with more than twice this many pixels
+Image.MAX_IMAGE_PIXELS = 20_000_000
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, saved = load_checkpoint(
-        os.environ.get("CHECKPOINT", "best.pt"), device
+        Path(os.environ.get("CHECKPOINT", "best.pt")), device
     )
     app.state.model, app.state.device = model, device
     app.state.transform = eval_transform(saved["size"])
@@ -808,6 +832,8 @@ def classify(file: UploadFile, request: Request) -> dict:
         raise HTTPException(413, "image too large")
     try:
         image = Image.open(io.BytesIO(data)).convert("RGB")
+    except Image.DecompressionBombError:
+        raise HTTPException(413, "image too large") from None
     except UnidentifiedImageError, OSError:
         raise HTTPException(400, "not an image") from None
     state = request.app.state
@@ -920,6 +946,17 @@ def test_rejects_non_images(client):
         "/classify", files={"file": ("a.png", b"hello")}
     )
     assert response.status_code == 400
+
+
+def test_rejects_a_small_file_with_too_many_pixels(client):
+    buffer = io.BytesIO()
+    Image.new("1", (9000, 9000)).save(buffer, "PNG")
+    assert len(buffer.getvalue()) < 100_000
+    response = client.post(
+        "/classify",
+        files={"file": ("a.png", buffer.getvalue())},
+    )
+    assert response.status_code == 413
 ```
 
 ### Exercises
@@ -966,7 +1003,7 @@ def split(
     title = section = ""
     block: list[str] = []
     buffer: list[str] = []
-    in_code = False
+    fence = ""  # the marker of the open code block
 
     def flush() -> None:
         if buffer:
@@ -991,10 +1028,16 @@ def split(
         buffer.append(text)
 
     for line in markdown.splitlines():
-        if line.startswith("```"):
-            in_code = not in_code
+        mark = re.match(r" *(`{3,}|~{3,})", line)
+        if fence:
+            if line.strip().strip(fence[0]) == "" and (
+                mark and mark[1].startswith(fence)
+            ):
+                fence = ""
+        elif mark:
+            fence = mark[1]
         heading = None
-        if not in_code:
+        if not fence:
             heading = re.match(r"(#{1,3}) (.+)", line)
         if heading:
             end_block()
@@ -1003,7 +1046,7 @@ def split(
                 title, section = heading[2], ""
             else:
                 section = heading[2]
-        elif not line.strip() and not in_code:
+        elif not line.strip() and not fence:
             end_block()
         else:
             block.append(line)
@@ -1105,7 +1148,7 @@ On this book the index holds about 800 chunks, and the chapter that answers each
 
 ### The same vectors in Postgres
 
-The index above lives in memory and is rebuilt at every start. To keep the vectors in Postgres with `pgvector` (Chapter 17), replace the dense half:
+The index above lives in memory and is rebuilt at every start. To keep the vectors in Postgres with `pgvector` (Chapter 18), replace the dense half:
 
 `pgstore.py`:
 
@@ -1244,8 +1287,10 @@ def run_python(code: str, timeout: float = 5.0) -> str:
             )
         except subprocess.TimeoutExpired:
             return f"timed out after {timeout} s"
-    output = done.stdout + done.stderr
-    return output[-4000:] or "(no output)"
+    output = (done.stdout + done.stderr)[-4000:]
+    if done.returncode:
+        output += f"\n(exit code {done.returncode})"
+    return output or "(no output)"
 
 
 def ask_in_terminal(code: str) -> bool:
@@ -1419,6 +1464,8 @@ def build_index() -> Index:
 
 
 def main() -> None:
+    if len(sys.argv) != 2:
+        sys.exit('usage: assistant.py "a question"')
     client = anthropic.Anthropic()
     index = build_index()
     for event in events(
@@ -1445,7 +1492,7 @@ if __name__ == "__main__":
     main()
 ```
 
-The loop is Chapter 16's, with streaming added. It records the sources that the citations point to, turns tool failures into error results, and stops after eight turns. It asks for server-side fallbacks, so a wrongly refused question is retried on another model.
+The loop is Chapter 17's, with streaming added. It records the sources that the citations point to, turns tool failures into error results, and stops after eight turns. It asks for server-side fallbacks, so a wrongly refused question is retried on another model.
 
 ### MCP server
 
@@ -1454,7 +1501,9 @@ The loop is Chapter 16's, with streaming added. It records the sources that the 
 ```python
 """Offer the book search to any MCP client.
 
-Register: claude mcp add pybook -- uv run mcp_server.py
+Register (one line, with your own absolute paths):
+  claude mcp add pybook --env BOOK_DIR=/path/to/book/src
+    -- uv run --directory /path/to/project mcp_server.py
 """
 
 from functools import cache
@@ -1535,7 +1584,11 @@ def check_rate(calls: list[float], now: float) -> None:
 
 
 @app.post("/ask")
-def ask(body: Ask, request: Request) -> StreamingResponse:
+async def ask(
+    body: Ask, request: Request
+) -> StreamingResponse:
+    # async: check_rate runs on the event loop, one call at
+    # a time; the plain generator below runs in a thread
     state = request.app.state
     check_rate(state.calls, time.monotonic())
 
@@ -1637,6 +1690,8 @@ def judge(client, question: str, text: str) -> Verdict:
         messages=[{"role": "user", "content": material}],
         output_format=Verdict,
     )
+    if reply.parsed_output is None:
+        raise RuntimeError(reply.stop_reason)
     return reply.parsed_output
 
 
@@ -1649,10 +1704,8 @@ def answers(client, index: Index) -> None:
         contains = all(
             w.lower() in text.lower() for w in words
         )
-        ok = (
-            contains
-            and judge(client, question, text).faithful
-        )
+        faithful = judge(client, question, text).faithful
+        ok = contains and faithful
         passed += ok
         print("PASS" if ok else "FAIL", question)
     print(f"{passed}/{len(CASES)}; answers cost ${cost:.3f}")

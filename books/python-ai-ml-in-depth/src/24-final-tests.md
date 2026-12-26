@@ -18,58 +18,58 @@ Covers Chapters 1 to 5: the ML mental model, NumPy, pandas, exploring and cleani
 
 **1.** What is **inference**?
 
-a.  Choosing the features
-b.  Fitting a model to data
-c.  Using a fitted model on new inputs
-d.  Estimating a confidence interval
+a.  Fitting a model to data
+b.  Choosing the features
+c.  Estimating a confidence interval
+d.  Using a fitted model on new inputs
 
 **2.** `a` has shape `(3, 1)` and `b` has shape `(4,)`. What shape is `a + b`?
 
-a.  `(3, 4)`
+a.  `(7,)`
 b.  `(4, 3)`
-c.  `(7,)`
+c.  `(3, 4)`
 d.  It is an error
 
 **3.** Which returns a **view** of an array `x`?
 
-a.  `x[[0, 1]]`
-b.  `x[x > 0]`
-c.  `x[1:3]`
-d.  `x.copy()`
+a.  `x.copy()`
+b.  `x[1:3]`
+c.  `x[[0, 1]]`
+d.  `x[x > 0]`
 
 **4.** In pandas 3, you write `part = df[df.a > 0]` and then `part['a'] = 0`. What happens to `df`?
 
-a.  It changes
-b.  It does not change
+a.  An exception is raised
+b.  It changes
 c.  It changes and a warning is shown
-d.  An exception is raised
+d.  It does not change
 
 **5.** Which method keeps every row of the left table?
 
 a.  `merge(how='inner')`
-b.  `merge(how='left')`
+b.  `groupby`
 c.  `concat(axis=0)`
-d.  `groupby`
+d.  `merge(how='left')`
 
 **6.** Which summary is least affected by one huge value?
 
-a.  Mean
-b.  Standard deviation
-c.  Median
-d.  Maximum
+a.  Median
+b.  Maximum
+c.  Standard deviation
+d.  Mean
 
 **7.** A column has 40% missing values that are missing mostly for one group. What is the risk of dropping those rows?
 
-a.  Only slower training
-b.  A biased dataset
-c.  A dtype change
-d.  No risk
+a.  A biased dataset
+b.  Only slower training
+c.  No risk
+d.  A dtype change
 
 **8.** Gradient descent moves the weights
 
-a.  along the gradient
-b.  against the gradient
-c.  at random
+a.  at random
+b.  along the gradient
+c.  against the gradient
 d.  only when the loss rises
 
 **9.** A test accuracy of 0.9 on 100 cases has a 95% interval of about
@@ -81,9 +81,9 @@ d.  no uncertainty
 
 **10.** Why fix the random seed?
 
-a.  To make the model better
-b.  So a run can be repeated
-c.  To use the GPU
+a.  So a run can be repeated
+b.  To use the GPU
+c.  To make the model better
 d.  To avoid overfitting
 
 ### Code reading
@@ -179,72 +179,72 @@ Covers Chapters 6 and 7: the estimator API, pipelines, leakage and the main supe
 
 **1.** Which method learns from data?
 
-a.  `predict`
-b.  `fit`
-c.  `score`
-d.  `transform`
+a.  `score`
+b.  `transform`
+c.  `fit`
+d.  `predict`
 
 **2.** Why keep a test set apart?
 
-a.  To train faster
-b.  To estimate error on unseen data
-c.  To tune parameters
-d.  To balance classes
+a.  To tune parameters
+b.  To balance classes
+c.  To train faster
+d.  To estimate error on unseen data
 
 **3.** What does `DummyClassifier` give you?
 
-a.  A baseline
-b.  A neural network
-c.  Feature scaling
-d.  Missing-value imputation
+a.  A neural network
+b.  Feature scaling
+c.  Missing-value imputation
+d.  A baseline
 
 **4.** Scaling before splitting the data is
 
-a.  harmless
+a.  required
 b.  leakage
-c.  required
+c.  harmless
 d.  regularisation
 
 **5.** Which transformer handles different columns differently?
 
-a.  `Pipeline`
-b.  `ColumnTransformer`
+a.  `ColumnTransformer`
+b.  `Pipeline`
 c.  `StandardScaler`
 d.  `GridSearchCV`
 
 **6.** Loading a `joblib` file from a stranger
 
 a.  is safe
-b.  can run code
-c.  fails on Windows
-d.  needs a GPU
+b.  fails on Windows
+c.  needs a GPU
+d.  can run code
 
 **7.** Which penalty can set coefficients exactly to zero?
 
-a.  L1
-b.  L2
-c.  Neither
-d.  Dropout
+a.  Neither
+b.  Dropout
+c.  L2
+d.  L1
 
 **8.** Which model needs feature scaling most?
 
-a.  Random forest
-b.  k-nearest neighbours
-c.  Decision tree
-d.  Gradient boosting
+a.  k-nearest neighbours
+b.  Decision tree
+c.  Gradient boosting
+d.  Random forest
 
 **9.** A fully grown decision tree usually
 
-a.  underfits
+a.  cannot classify
 b.  overfits
-c.  cannot classify
+c.  underfits
 d.  needs scaled inputs
 
 **10.** Gradient boosting builds trees
 
-a.  independently, then averages
-b.  one after another, each fixing errors
-c.  only of depth one
+a.  only of depth one
+b.  independently, then averages
+c.  one after another, each fixing errors
 d.  on the test set
 
 ### Code reading
@@ -340,10 +340,10 @@ Covers Chapters 8 to 10: metrics and tuning, text and time features, clustering,
 
 **1.** **Recall** is
 
-a.  the share of predicted positives that are right
+a.  the false positive rate
 b.  the share of real positives that are found
-c.  overall accuracy
-d.  the false positive rate
+c.  the share of predicted positives that are right
+d.  overall accuracy
 
 **2.** Lowering the decision threshold usually
 
@@ -361,52 +361,52 @@ d.  five times
 
 **4.** Several rows come from each patient. Use
 
-a.  `KFold` with shuffle
-b.  `GroupKFold`
-c.  no validation
-d.  `StratifiedKFold` only
+a.  no validation
+b.  `StratifiedKFold` only
+c.  `KFold` with shuffle
+d.  `GroupKFold`
 
 **5.** For a time series you should
 
-a.  shuffle first
+a.  use random folds
 b.  train on the past, test on the future
-c.  test on the oldest data
-d.  use random folds
+c.  shuffle first
+d.  test on the oldest data
 
 **6.** TF-IDF gives a low weight to words that
 
-a.  are rare
-b.  appear in most documents
-c.  are long
-d.  are capitalised
+a.  appear in most documents
+b.  are capitalised
+c.  are rare
+d.  are long
 
 **7.** k-means needs you to choose
 
 a.  the labels
-b.  the number of clusters
-c.  a learning rate
+b.  a learning rate
+c.  the number of clusters
 d.  the test set
 
 **8.** PCA finds
 
 a.  classes
-b.  directions of greatest variance
-c.  decision rules
-d.  missing values
+b.  missing values
+c.  directions of greatest variance
+d.  decision rules
 
 **9.** Where should a model be loaded in FastAPI?
 
-a.  In each request
-b.  Once, in the lifespan
-c.  In the client
-d.  In a Pydantic validator
+a.  Once, in the lifespan
+b.  In the client
+c.  In a Pydantic validator
+d.  In each request
 
 **10.** **Drift** means
 
 a.  the GPU overheats
-b.  inputs or their relation to the target change
-c.  the loss oscillates
-d.  a slow API
+b.  the loss oscillates
+c.  a slow API
+d.  inputs or their relation to the target change
 
 ### Code reading
 
@@ -502,71 +502,71 @@ Covers Chapters 11 to 13: tensors and autograd, training well, and computer visi
 **1.** `loss.backward()`
 
 a.  updates the weights
-b.  computes gradients
+b.  moves data to the GPU
 c.  clears gradients
-d.  moves data to the GPU
+d.  computes gradients
 
 **2.** Why call `zero_grad`?
 
-a.  Gradients accumulate
-b.  To reset weights
-c.  To free the GPU
+a.  To free the GPU
+b.  Gradients accumulate
+c.  To reset weights
 d.  To set the seed
 
 **3.** `model.eval()` changes the behaviour of
 
-a.  linear layers
-b.  dropout and batch norm
-c.  the optimiser
+a.  the optimiser
+b.  linear layers
+c.  dropout and batch norm
 d.  autograd
 
 **4.** `CrossEntropyLoss` expects
 
-a.  probabilities
-b.  raw scores (logits)
-c.  one-hot inputs only
+a.  one-hot inputs only
+b.  probabilities
+c.  raw scores (logits)
 d.  log-probabilities
 
 **5.** Training loss falls and validation loss rises. This is
 
-a.  underfitting
-b.  overfitting
-c.  a too low learning rate
-d.  leakage
+a.  overfitting
+b.  leakage
+c.  underfitting
+d.  a too low learning rate
 
 **6.** A loss that becomes `nan` most often suggests
 
-a.  a learning rate that is too high
-b.  too much dropout
-c.  too few epochs
+a.  too few epochs
+b.  a learning rate that is too high
+c.  too much dropout
 d.  a small batch
 
 **7.** Mixed precision is used to
 
-a.  improve accuracy
-b.  save memory and time
-c.  avoid overfitting
-d.  replace the optimiser
+a.  avoid overfitting
+b.  replace the optimiser
+c.  improve accuracy
+d.  save memory and time
 
 **8.** A convolution layer's weights are
 
-a.  different at each position
-b.  shared across positions
+a.  shared across positions
+b.  not learned
 c.  always 1x1
-d.  not learned
+d.  different at each position
 
 **9.** Augmentation is applied to
 
-a.  training images only
-b.  test images only
-c.  all images equally
+a.  all images equally
+b.  training images only
+c.  test images only
 d.  labels
 
 **10.** When fine-tuning with little data, start by
 
-a.  training from scratch
+a.  removing normalisation
 b.  replacing the head of a pretrained model
-c.  removing normalisation
+c.  training from scratch
 d.  raising the learning rate tenfold
 
 ### Code reading
@@ -757,73 +757,73 @@ Covers Chapters 14 to 17: embeddings and attention, Hugging Face, the Claude API
 
 **1.** **Attention** lets each token
 
-a.  ignore the others
-b.  weigh other tokens
-c.  be trained alone
-d.  skip embedding
+a.  weigh other tokens
+b.  ignore the others
+c.  skip embedding
+d.  be trained alone
 
 **2.** Cosine similarity of two vectors measures
 
-a.  their lengths
+a.  their sum
 b.  the angle between them
-c.  their sum
-d.  the number of tokens
+c.  the number of tokens
+d.  their lengths
 
 **3.** A tokenizer and a model should
 
 a.  come from the same checkpoint
-b.  be chosen separately
-c.  use characters only
-d.  be trained together at inference
+b.  use characters only
+c.  be trained together at inference
+d.  be chosen separately
 
 **4.** **LoRA** trains
 
-a.  all the weights
-b.  small added matrices
+a.  a new model from scratch
+b.  all the weights
 c.  only the tokenizer
-d.  a new model from scratch
+d.  small added matrices
 
 **5.** `safetensors` is preferred because it
 
-a.  is smaller
-b.  cannot run code
+a.  cannot run code
+b.  is text
 c.  trains faster
-d.  is text
+d.  is smaller
 
 **6.** The Messages API is
 
-a.  stateless
+a.  stateful per API key
 b.  a WebSocket only
-c.  stateful per API key
+c.  stateless
 d.  batch only
 
 **7.** Which setting controls how much Claude Opus 5.6 thinks?
 
-a.  `temperature`
-b.  `budget_tokens`
-c.  `output_config.effort`
-d.  `top_p`
+a.  `top_p`
+b.  `output_config.effort`
+c.  `budget_tokens`
+d.  `temperature`
 
 **8.** `stop_reason == 'max_tokens'` means
 
-a.  the answer is complete
-b.  the reply was cut off
-c.  a tool is needed
-d.  the request was refused
+a.  the request was refused
+b.  the answer is complete
+c.  the reply was cut off
+d.  a tool is needed
 
 **9.** Results of parallel tool calls go back
 
-a.  one message each
-b.  together in one user message
+a.  together in one user message
+b.  one message each
 c.  in the system prompt
 d.  as assistant messages
 
 **10.** `strict: True` guarantees
 
 a.  correct values
-b.  inputs that match the schema
-c.  that the tool is called
-d.  no refusals
+b.  no refusals
+c.  inputs that match the schema
+d.  that the tool is called
 
 ### Code reading
 
@@ -1040,73 +1040,73 @@ Covers Chapters 18 to 20, with questions that reach back.
 
 **1.** BM25 is especially good at
 
-a.  paraphrases
-b.  exact rare terms
-c.  images
+a.  images
+b.  paraphrases
+c.  exact rare terms
 d.  summaries
 
 **2.** A cross-encoder is used
 
 a.  to index everything
-b.  to rerank a shortlist
-c.  to chunk text
+b.  to chunk text
+c.  to rerank a shortlist
 d.  to store vectors
 
 **3.** If the right chunk is not retrieved, you should first fix
 
-a.  the answer prompt
+a.  the model's effort
 b.  retrieval
-c.  the model's effort
+c.  the answer prompt
 d.  the UI
 
 **4.** In a **workflow**, the steps are chosen by
 
-a.  the model
-b.  your code
+a.  MCP
+b.  the model
 c.  the user
-d.  MCP
+d.  your code
 
 **5.** Which runs both the loop and a sandbox at Anthropic?
 
-a.  Tool Runner
-b.  Managed Agents
-c.  the Agent SDK
-d.  the manual loop
+a.  Managed Agents
+b.  the manual loop
+c.  Tool Runner
+d.  the Agent SDK
 
 **6.** MCP is
 
-a.  a model
-b.  a standard for offering tools
-c.  a database
-d.  a tokenizer
+a.  a standard for offering tools
+b.  a model
+c.  a tokenizer
+d.  a database
 
 **7.** Prompt injection is best limited by
 
-a.  a firm system prompt alone
-b.  restricting data, tools and outputs in code
+a.  higher effort
+b.  a firm system prompt alone
 c.  a larger model
-d.  higher effort
+d.  restricting data, tools and outputs in code
 
 **8.** The first grader to try is
 
-a.  a model judge
-b.  a code check
-c.  a person
+a.  a person
+b.  a model judge
+c.  a code check
 d.  none
 
 **9.** 24 of 30 and 27 of 30 are
 
-a.  clearly different
-b.  within noise
+a.  impossible
+b.  clearly different
 c.  identical
-d.  impossible
+d.  within noise
 
 **10.** After a stream has started, an error should be
 
-a.  a new status code
+a.  a redirect
 b.  sent inside the stream
 c.  ignored
-d.  a redirect
+d.  a new status code
 
 ### Code reading
 
@@ -1200,7 +1200,7 @@ d.
     def gate(tool, untrusted):
         if tool in READ:
             return "run"
-        return "ask" if untrusted else "deny"
+        return "deny" if untrusted else "ask"
 
 
     print(gate("search", True), gate("pay", True),

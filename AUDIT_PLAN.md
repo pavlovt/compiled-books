@@ -1,6 +1,12 @@
 # Remediation Plan: Both Python Books Audit
 
-Status: **Proposed — awaiting review (no Phase 1–6 edits applied yet)**  
+Status: **Done, December 2026.** Phases 1 to 6 are applied, and a review of phases 1 to 5 repaired the defects those edits had added.
+
+Left out on purpose:
+
+- Phase 6: answer padding, the overview table, and changes to the projects that fix no fault (vectors reused between starts in `pgstore.py`, `AsyncAnthropic` in `app.py`, the price note in `Price`).
+- The rule that every chapter of Book 2 needs a *Coming from JS/TS* note. It has one only where a JavaScript habit misleads.
+
 Date: December 2026
 
 ## Context & References

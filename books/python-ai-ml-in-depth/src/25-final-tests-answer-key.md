@@ -4,25 +4,25 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
 ## Test 1
 
-1. **c.** Training fits the model; inference applies it. (Ch. 1)
+1. **d.** Training fits the model; inference applies it. (Ch. 1)
 
-2. **a.** Shapes align from the right; size-1 axes stretch. (Ch. 2)
+2. **c.** Shapes align from the right; size-1 axes stretch. (Ch. 2)
 
-3. **c.** Basic slicing gives a view; fancy and boolean indexing copy. (Ch. 2)
+3. **b.** Basic slicing gives a view; fancy and boolean indexing copy. (Ch. 2)
 
-4. **b.** Copy-on-write: the derived object behaves as a copy. (Ch. 3)
+4. **d.** Copy-on-write: the derived object behaves as a copy. (Ch. 3)
 
-5. **b.** A left join keeps all left rows. (Ch. 3)
+5. **d.** A left join keeps all left rows. (Ch. 3)
 
-6. **c.** The median depends on order, not size. (Ch. 4)
+6. **a.** The median depends on order, not size. (Ch. 4)
 
-7. **b.** Missingness that depends on the data biases what remains. (Ch. 4)
+7. **a.** Missingness that depends on the data biases what remains. (Ch. 4)
 
-8. **b.** The gradient points uphill. (Ch. 5)
+8. **c.** The gradient points uphill. (Ch. 5)
 
 9. **b.** 1.96 times sqrt(0.9 * 0.1 / 100) is 0.059. (Ch. 5)
 
-10. **b.** Reproducibility. (Ch. 1)
+10. **a.** Reproducibility. (Ch. 1)
 
 11. The program prints:
 
@@ -63,7 +63,7 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
 15. The mean and standard deviation are of the whole array. Use `x.mean(axis=0)` and `x.std(axis=0)`. (Ch. 2)
 
-16. Chained assignment writes to a temporary copy, so `df` is unchanged in pandas 3. Use `df.loc[df.price < 0, 'price'] = 0`. (Ch. 3)
+16. Chained assignment writes to a temporary copy, so `df` is unchanged in pandas 3. pandas raises a `ChainedAssignmentError` warning. Use `df.loc[df.price < 0, 'price'] = 0`. (Ch. 3)
 
 17. The loop runs in compiled code over one contiguous block of a single type, without creating a Python object per element. (Ch. 2)
 
@@ -79,25 +79,25 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
 ## Test 2
 
-1. **b.** `fit` sets the learned attributes. (Ch. 6)
+1. **c.** `fit` sets the learned attributes. (Ch. 6)
 
-2. **b.** Data used for choices no longer measures honestly. (Ch. 6)
+2. **d.** Data used for choices no longer measures honestly. (Ch. 6)
 
-3. **a.** A model that ignores the inputs, to beat. (Ch. 6)
+3. **d.** A model that ignores the inputs, to beat. (Ch. 6)
 
 4. **b.** Test statistics reach training. (Ch. 6)
 
-5. **b.** It routes columns to transformers. (Ch. 6)
+5. **a.** It routes columns to transformers. (Ch. 6)
 
-6. **b.** It is a pickle. (Ch. 6)
+6. **d.** It is a pickle. (Ch. 6)
 
-7. **a.** L1 (lasso) produces sparse models. (Ch. 7)
+7. **d.** L1 (lasso) produces sparse models. (Ch. 7)
 
-8. **b.** It works on distances. (Ch. 7)
+8. **a.** It works on distances. (Ch. 7)
 
 9. **b.** It can memorise the training rows. (Ch. 7)
 
-10. **b.** Random forests average independent trees. (Ch. 7)
+10. **c.** Random forests average independent trees. (Ch. 7)
 
 11. The program prints:
 
@@ -152,25 +152,25 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
 ## Test 3
 
-1. **b.** Precision is the first option. (Ch. 8)
+1. **b.** The share of predicted positives that are right is precision. (Ch. 8)
 
 2. **a.** More items are flagged. (Ch. 8)
 
 3. **b.** Once for validation, four times for training. (Ch. 8)
 
-4. **b.** A patient must not be on both sides. (Ch. 8)
+4. **d.** A patient must not be on both sides. (Ch. 8)
 
 5. **b.** Anything else looks into the future. (Ch. 9)
 
-6. **b.** Common words carry little information. (Ch. 9)
+6. **a.** Common words carry little information. (Ch. 9)
 
-7. **b.** `n_clusters`. (Ch. 10)
+7. **c.** `n_clusters`. (Ch. 10)
 
-8. **b.** It is unsupervised. (Ch. 10)
+8. **c.** It is unsupervised. (Ch. 10)
 
-9. **b.** Loading is slow. (Ch. 10)
+9. **a.** Loading is slow. (Ch. 10)
 
-10. **b.** The world moves away from the training data. (Ch. 10)
+10. **d.** The world moves away from the training data. (Ch. 10)
 
 11. The program prints:
 
@@ -227,23 +227,23 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
 ## Test 4
 
-1. **b.** The optimiser's `step` updates weights. (Ch. 11)
+1. **d.** The optimiser's `step` updates weights. (Ch. 11)
 
-2. **a.** `backward` adds to existing gradients. (Ch. 11)
+2. **b.** `backward` adds to existing gradients. (Ch. 11)
 
-3. **b.** It does not stop gradient tracking. (Ch. 11)
+3. **c.** It does not stop gradient tracking. (Ch. 11)
 
-4. **b.** It applies log-softmax itself. (Ch. 11)
+4. **c.** It applies log-softmax itself. (Ch. 11)
 
-5. **b.** The model memorises. (Ch. 12)
+5. **a.** The model memorises. (Ch. 12)
 
-6. **a.** Steps overshoot and overflow. (Ch. 12)
+6. **b.** Steps overshoot and overflow. (Ch. 12)
 
-7. **b.** Many operations run in 16 bits. (Ch. 12)
+7. **d.** Many operations run in 16 bits. (Ch. 12)
 
-8. **b.** That is why it needs few parameters. (Ch. 13)
+8. **a.** That is why it needs few parameters. (Ch. 13)
 
-9. **a.** Evaluation must be stable. (Ch. 13)
+9. **b.** Evaluation must be stable. (Ch. 13)
 
 10. **b.** Transfer learning. (Ch. 13)
 
@@ -282,9 +282,9 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
 15. Gradients are never cleared, so each step uses the sum of all previous ones. Call `optimiser.zero_grad()` in the loop. (Ch. 11)
 
-16. The model is left in training mode and builds gradient graphs. Call `model.eval()` and use `torch.inference_mode()`. (Ch. 11)
+16. The model is left in training mode and builds gradient graphs. Call `model.eval()` and use `torch.inference_mode()`. The count is also never divided by the number of examples, so it is not an accuracy. (Ch. 11)
 
-17. Batching, shuffling and parallel loading. (Ch. 11)
+17. Batching, shuffling and parallel loading. (Ch. 12)
 
 18. Stops when the validation score stops improving and keeps the best checkpoint. (Ch. 12)
 
@@ -298,25 +298,25 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
 ## Test 5
 
-1. **b.** It mixes information by learned weights. (Ch. 14)
+1. **a.** It mixes information by learned weights. (Ch. 14)
 
 2. **b.** Direction, not size. (Ch. 14)
 
 3. **a.** Otherwise the ids mean other things. (Ch. 15)
 
-4. **b.** The base weights are frozen. (Ch. 15)
+4. **d.** The base weights are frozen. (Ch. 15)
 
-5. **b.** Pickle files can execute code. (Ch. 15)
+5. **a.** Pickle files can execute code. (Ch. 15)
 
-6. **a.** Send the history each time. (Ch. 16)
+6. **c.** Send the history each time. (Ch. 16)
 
-7. **c.** The others are rejected. (Ch. 16)
+7. **b.** The others are rejected. (Ch. 16)
 
-8. **b.** Do not treat it as complete. (Ch. 16)
+8. **c.** Do not treat it as complete. (Ch. 16)
 
-9. **b.** All `tool_result` blocks in one message. (Ch. 17)
+9. **a.** All `tool_result` blocks in one message. (Ch. 17)
 
-10. **b.** Shape, not truth. (Ch. 17)
+10. **c.** Shape, not truth. (Ch. 17)
 
 11. **b.** The program prints:
 
@@ -371,23 +371,23 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
 ## Test 6
 
-1. **b.** Embeddings handle paraphrases. (Ch. 18)
+1. **c.** Embeddings handle paraphrases. (Ch. 18)
 
-2. **b.** It is accurate and slow. (Ch. 18)
+2. **c.** It is accurate and slow. (Ch. 18)
 
 3. **b.** The model cannot use what it never sees. (Ch. 18)
 
-4. **b.** In an agent the model chooses. (Ch. 19)
+4. **d.** In an agent the model chooses. (Ch. 19)
 
-5. **b.** The others run on your machine. (Ch. 19)
+5. **a.** The others run on your machine. (Ch. 19)
 
-6. **b.** (Ch. 19)
+6. **a.** The Model Context Protocol is an open standard: a server offers tools, and any client that speaks it can use them. (Ch. 19)
 
-7. **b.** Assume the model can be fooled. (Ch. 19)
+7. **d.** Assume the model can be fooled. (Ch. 19)
 
-8. **b.** Fast and free. (Ch. 20)
+8. **c.** Fast and free. (Ch. 20)
 
-9. **b.** The intervals overlap widely. (Ch. 20)
+9. **d.** The intervals overlap widely. (Ch. 20)
 
 10. **b.** The status is already sent. (Ch. 20)
 
@@ -408,13 +408,13 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
     Hits: one at k=1, two at k=2. (Ch. 18)
 
-13. **a.** The program prints:
+13. **c.** The program prints:
 
     ```text
-    run ask deny
+    run deny ask
     ```
 
-    Read-only tools run; others need trust checks. (Ch. 19)
+    Read-only tools run. Any other tool is refused once untrusted text has been read, and needs a person's approval otherwise. (Ch. 19)
 
 14. **d.** The program prints:
 
@@ -425,9 +425,9 @@ Each answer ends with the chapter that covers it. Code-reading answers show the 
 
     The dearer model is cheaper per task. (Ch. 20)
 
-15. Chunks are cut mid-sentence without headings or sources, and retrieved text is placed in the system prompt as instructions, an open door for injection. Split on structure, keep sources, and present results as data. (Ch. 18)
+15. Chunks are cut mid-sentence without headings or sources, and retrieved text is placed in the system prompt as instructions, an open door for injection. Split on structure, keep sources, and present results as data. A system prompt that changes with every question also defeats prompt caching. (Ch. 18, 19)
 
-16. The prompts are run on different cases, and five is far too few. Run both on the same set and compare case by case. (Ch. 20)
+16. The prompts are run on different cases, and five is far too few. Run both on the same set and compare case by case. A tie is also reported as "worse". (Ch. 20)
 
 17. When the whole collection fits, is stable and is asked about often enough to keep the cache warm. (Ch. 18)
 

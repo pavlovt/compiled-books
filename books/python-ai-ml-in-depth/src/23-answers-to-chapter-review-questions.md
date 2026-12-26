@@ -1,6 +1,6 @@
 # Answers to Chapter Review Questions
 
-## Chapter 1
+## Chapter 1: The ML Mental Model and an AI Workstation
 
 1. By hand you write the rules. With machine learning you supply labelled messages and an algorithm finds the numbers in a model that reproduce the labels.
 2. The features are size and location; the label is the price.
@@ -33,13 +33,13 @@
 29. It counts a missed malignant tumour the same as a false alarm.
 30. Many model files are pickles, and loading a pickle can run arbitrary code.
 
-## Chapter 2
+## Chapter 2: NumPy in Depth
 
 1. Shape `(2, 5, 3)`, `ndim` 3, `size` 30.
 2. It is one typed contiguous block rather than separate objects; it cannot be ragged or grow with `push`.
 3. `float64`, because one dtype must hold both values.
 4. `[4]`: 260 wraps around in eight bits.
-5. `[1, -1]`, cut towards zero.
+5. `[ 1 -1]`: the conversion cuts towards zero.
 6. `nan` is not equal to anything, so the result is all `False`. Use `np.isnan`.
 7. `arange` takes a step and excludes the stop; `linspace` takes a count and includes both ends.
 8. `(32, 8)` and, for the transpose, `(8, 32)`.
@@ -66,7 +66,7 @@
 29. It broadcasts to an `(n, n)` table of all differences.
 30. It unpickles objects, which can execute code.
 
-## Chapter 3
+## Chapter 3: pandas in Depth
 
 1. A Series is one labelled column; a DataFrame is a table of Series sharing an index.
 2. Values are matched by label, and labels present on only one side give `NaN`.
@@ -97,7 +97,7 @@
 27. It drops them unless `dropna=False`.
 28. So that day and month cannot be silently swapped.
 
-## Chapter 4
+## Chapter 4: Exploring and Cleaning Data
 
 1. A value known only after the outcome cannot be used to predict it.
 2. Information leaking from the answer, such as a `cancellation_reason` column in churn data.
@@ -126,12 +126,12 @@
 25. Pydantic for records one at a time; column checks for large tables.
 26. So the whole process can be repeated and reviewed.
 
-## Chapter 5
+## Chapter 5: Just Enough Math
 
-1. 5.
+1. 5, the square root of 9 + 16.
 2. 4 + 10 + 18 = 32.
 3. A larger value of that feature lowers the output.
-4. 0.
+4. 0: neither points at all in the other's direction.
 5. `(32, 4)`.
 6. The slope: how fast the output changes with the input there.
 7. The vector of partial derivatives, pointing in the direction of steepest increase.
@@ -154,7 +154,7 @@
 24. It changes only when a prediction crosses the threshold, so its gradient gives no direction.
 25. Positive numbers that add to 1. Adding 5 to every logit changes nothing.
 
-## Chapter 6
+## Chapter 6: The scikit-learn Workflow
 
 1. `fit` learns from data, `transform` returns changed features, `predict` returns answers.
 2. It was learned by `fit`.
@@ -168,7 +168,7 @@
 10. Linear models, k-NN, SVMs and networks care; trees do not.
 11. Appends columns marking which values were missing.
 12. New categories appear in production and would otherwise raise an error.
-13. When the categories have no order and the model is linear.
+13. When the categories have no order and the model is linear, a neural network, or works on distances, such as k-nearest neighbours. Trees usually cope with plain numbers.
 14. It drops them, unless `remainder="passthrough"`.
 15. It applies the statistics learned in training, such as the training median.
 16. Features were selected using all the labels, including those later used for testing.
@@ -183,7 +183,7 @@
 25. The names of the output columns, prefixed with the transformer names.
 26. Leakage, or a bug.
 
-## Chapter 7
+## Chapter 7: Supervised Learning Models
 
 1. Classification predicts a category, regression a number.
 2. The change in the prediction per unit of that feature, with the others fixed.
@@ -210,7 +210,7 @@
 23. A linear model or a small tree.
 24. It describes what the model relies on, not what causes the outcome.
 
-## Chapter 8
+## Chapter 8: Evaluating and Tuning Models
 
 1. If positives are rare, always saying "no" is highly accurate and useless.
 2. The false negative.
@@ -220,7 +220,7 @@
 6. Macro weighs each class equally; weighted weighs by class size.
 7. Recall rises (or stays); precision usually falls.
 8. Validation data, or by cross-validation on training data.
-9. Above 2/100 = 0.02.
+9. Above 2/102, about 0.02. Flag when the expected cost of a miss, `100 * p`, is larger than that of a false alarm, `2 * (1 - p)`.
 10. Ranking no better than chance.
 11. It looks only at the quality of the flagged set, not at the many easy negatives.
 12. The share of positives.
@@ -237,7 +237,7 @@
 23. Better features or a more flexible model.
 24. So that the choice is not bent to favour a result.
 
-## Chapter 9
+## Chapter 9: Features, Text and Time
 
 1. The boundary becomes simple in the new feature.
 2. For example hour, weekday, month, weekend flag, days since another date.
@@ -256,7 +256,7 @@
 15. Pairs of adjacent words.
 16. They are separate columns with no connection.
 17. It lets the model train on the future.
-18. The value of the same weekday last week.
+18. The value one season earlier: for daily data with a weekly pattern, the same weekday last week.
 19. So that the window contains only past values.
 20. They cannot predict beyond the range seen, so they lag behind.
 21. Features may only use data at least 30 days old, or predictions are fed back.
@@ -264,7 +264,7 @@
 23. Inside the pipeline.
 24. Ignores words that occur in fewer than two documents.
 
-## Chapter 10
+## Chapter 10: Unsupervised Learning and Serving Models
 
 1. Assign points to the nearest centre; move centres to the mean of their points.
 2. One random start can end in a poor solution.
@@ -291,7 +291,7 @@
 23. Evaluate on fixed and recent data, compare with the current model, keep a rollback.
 24. A model that blocks transactions never learns whether they were fraud.
 
-## Chapter 11
+## Chapter 11: PyTorch Fundamentals
 
 1. `float32`.
 2. Turns a one-element tensor into a Python number.
@@ -301,7 +301,7 @@
 6. Starting work on the GPU has a fixed cost that dominates small operations.
 7. GPU work is asynchronous; `.item()` waits for it to finish.
 8. Record the operations on the tensor to compute gradients.
-9. 7.
+9. 7: the derivative is `2*x + 3`.
 10. The new gradient is added to the old.
 11. When predicting, with no need for gradients.
 12. Adding the tensor itself would keep every graph alive.
@@ -318,10 +318,10 @@
 23. Each call waits for the GPU and copies a value back.
 24. The difference broadcasts to `(100, 100)`, and the loss is wrong.
 
-## Chapter 12
+## Chapter 12: Training Neural Networks Well
 
 1. `__len__` and `__getitem__`.
-2. 3 (4, 4 and 2).
+2. 3 (4, 4 and 2). With `drop_last=True` there are 2.
 3. Each worker imports the script; without the guard it would start workers again.
 4. Restarting the workers at every epoch.
 5. Averages past gradients, damping oscillation and speeding progress.
@@ -343,7 +343,7 @@
 21. When gradient boosting does as well with less effort, which is most tables.
 22. Copying batches from CPU to GPU.
 
-## Chapter 13
+## Chapter 13: Computer Vision
 
 1. `(16, 3, 64, 64)`.
 2. The sum of the pixels under the kernel multiplied by the kernel weights.
@@ -365,7 +365,7 @@
 18. Repeat the channel three times.
 19. Boxes with class labels.
 
-## Chapter 14
+## Chapter 14: Sequences, Embeddings and Transformers
 
 1. The vocabulary would be huge and could not handle new words.
 2. Merging the most frequent adjacent pair into a new token.
@@ -388,7 +388,7 @@
 19. An RNN goes step by step; a transformer processes all positions together.
 20. With the square of the length.
 
-## Chapter 15
+## Chapter 15: Hugging Face
 
 1. The licence, then what the model was trained on and for.
 2. So the model cannot change without your knowing.
@@ -404,14 +404,14 @@
 12. Padding work on short batches.
 13. Smaller batches, shorter inputs, mixed precision, gradient accumulation or checkpointing.
 14. Only small added matrices (and the new head).
-15. The adapter and head weights and their configuration.
+15. It is a folder, not one file. It holds the adapter weights, those of the new head, and their configuration, but not the base model.
 16. The rank of the added matrices.
 17. Very high volume of a simple task, or data that must not leave.
 18. A prompt, measured on an eval set.
 19. Wrong ids and nonsense output, without an error.
 20. A dedicated server such as vLLM or llama.cpp.
 
-## Chapter 16
+## Chapter 16: The Claude API
 
 1. From the environment: `ANTHROPIC_API_KEY`, another token variable, or the profile saved by `ant auth login`.
 2. `model`, `messages` and `max_tokens`.
@@ -427,9 +427,9 @@
 12. Yes, as output; they count against `max_tokens`.
 13. `budget_tokens`, and `temperature`, `top_p` or `top_k`. Prefill is also rejected.
 14. The reply was cut off at your limit.
-15. 200.
+15. 200, so you must look at `stop_reason`.
 16. It retries a declined request on another model within the same call.
-17. Connection errors, 429 and server errors; twice.
+17. Connection errors, timeouts (408), conflicts (409), rate limits (429) and server errors (500 and above); twice.
 18. The timed-out request is retried, each attempt with its own timeout.
 19. `client.messages.count_tokens`.
 20. Output costs five times as much per token as input.
@@ -440,7 +440,7 @@
 25. No. The tokens are billed on each use unless cached.
 26. That the quoted text is from your document. Not that it supports the claim well.
 
-## Chapter 17
+## Chapter 17: Structured Output and Tool Use
 
 1. `parsed_output`: the reply validated into your Pydantic class.
 2. No, only that they have the right shape and types.
@@ -468,7 +468,7 @@
 24. One change at a time, in the repository, measured on an eval.
 25. Read or change anything the database user can reach.
 
-## Chapter 18
+## Chapter 18: Retrieval-Augmented Generation
 
 1. The model does not know your private or recent documents.
 2. When they fit in the context cheaply enough, especially if cached.
@@ -496,7 +496,7 @@
 24. By containing instructions that the model might follow.
 25. When questions need rephrasing or several searches.
 
-## Chapter 19
+## Chapter 19: Agents
 
 1. In a workflow your code picks the steps; in an agent the model does.
 2. The path is not knowable in advance, the value justifies the cost, the model is capable, and errors can be caught.
@@ -514,15 +514,15 @@
 14. Tool results.
 15. Editing clears old tool results; compaction summarises the history.
 16. The summary block is in it and the next request needs it.
-17. Secrets.
+17. Secrets, such as passwords and API keys.
 18. Text reaching the model that tries to make it act against the user.
 19. Private data, untrusted content and a way to send data out.
 20. It should be denied.
 21. Each step resends the growing history.
-22. No.
+22. No. It tells the model how much it may spend; only `max_tokens` and limits in your own code are enforced.
 23. To test the control flow without a model.
 
-## Chapter 20
+## Chapter 20: Evals and Production
 
 1. Cases, graders and a score.
 2. From real questions, reported failures and edge cases.
