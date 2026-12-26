@@ -497,7 +497,7 @@ async def stubborn():
             print("ignoring cancel")
 ```
 
-Running it under `asyncio.timeout(0.1)` prints `ignoring cancel` once and then runs forever: the timeout fired, the cancellation was eaten, and nothing ever raises `TimeoutError`. If you must catch `CancelledError` to clean up, re-raise it with a bare `raise`. `asyncio.shield(aw)` protects an operation that must not be interrupted, such as a commit, from cancellation of the awaiting code—though if the caller itself is cancelled while awaiting it, `CancelledError` is still raised in the caller while `aw` keeps running in the background.
+Running it under `asyncio.timeout(0.1)` prints `ignoring cancel` once and then runs forever: the timeout fired, the cancellation was eaten, and nothing ever raises `TimeoutError`. If you must catch `CancelledError` to clean up, re-raise it with a bare `raise`. `asyncio.shield(aw)` protects an operation that must not be interrupted, such as a commit, from cancellation of the awaiting code. The caller still gets its `CancelledError`; `aw` carries on in the background.
 
 > **Coming from JS/TS.** JavaScript needs an `AbortController` passed explicitly to every function that should be cancellable, and each API has to check the signal. In Python every task is cancellable at every `await`, with no extra parameter; the price is that any `await` can raise `CancelledError`.
 

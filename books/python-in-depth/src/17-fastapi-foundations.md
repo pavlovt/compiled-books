@@ -62,7 +62,7 @@ So anything Starlette offers (middleware, `StaticFiles`, `StreamingResponse`, We
 uv add "fastapi[standard]"
 ```
 
-It adds Uvicorn (with its faster event loop and file watcher), the `fastapi` command (package `fastapi-cli`), `httpx2` for the test client, `python-multipart` for forms, `email-validator` for `EmailStr`, Jinja2 and pydantic-settings. (Add `httpx` separately with `uv add httpx` when you import `httpx` directly, as in the next snippet.) A first application, in `main.py`:
+It adds Uvicorn (with its faster event loop and file watcher), the `fastapi` command (package `fastapi-cli`), `httpx2` for the test client, `python-multipart` for forms, `email-validator` for `EmailStr`, Jinja2 and pydantic-settings. `httpx` itself is not included, so run `uv add httpx` for the listings that import it. A first application, in `main.py`:
 
 ```python
 from fastapi import FastAPI
@@ -209,9 +209,7 @@ def read_item(
 def search(
     term: Annotated[str, Query(min_length=2)],
     page: Annotated[int, Query(ge=1)] = 1,
-    tag: Annotated[
-        list[str], Query(default_factory=list)
-    ],
+    tag: Annotated[list[str], Query()] = [],
 ):
     return {"term": term, "page": page, "tag": tag}
 
@@ -724,7 +722,8 @@ from datetime import datetime
 from typing import Annotated
 
 from pydantic import (AfterValidator, BaseModel, ConfigDict,
-                      Field, HttpUrl, computed_field)
+                      Field, HttpUrl, computed_field,
+                      field_validator)
 
 
 def normalise_tags(tags: list[str]) -> list[str]:
@@ -750,6 +749,13 @@ class BookmarkUpdate(BaseModel):
     url: HttpUrl | None = None
     title: Title | None = None
     tags: Tags | None = None
+
+    @field_validator("url", "title", "tags")
+    @classmethod
+    def not_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("must not be null")
+        return value
 
 
 @dataclass
@@ -834,9 +840,8 @@ def get_bookmark(bookmark_id: int) -> Bookmark:
 def update_bookmark(bookmark_id: int,
                     data: BookmarkUpdate) -> Bookmark:
     bookmark = _get(bookmark_id)
-    changes = data.model_dump(
-        mode="json", exclude_unset=True, exclude_none=True
-    )
+    changes = data.model_dump(mode="json",
+                              exclude_unset=True)
     for field, value in changes.items():
         setattr(bookmark, field, value)
     return bookmark
@@ -868,7 +873,7 @@ Some choices worth noting:
 
 - The router's paths are `""` and `"/{bookmark_id}"`, so with the prefix the routes are `/bookmarks` and `/bookmarks/{bookmark_id}`. `include_router` can also add a prefix, tags or dependencies at mount time, so the same router can be mounted under `/v1` and `/v2`.
 - `_get` raises `HTTPException` from a helper, so every endpoint that needs a bookmark gets the same 404 for free. Chapter 18 turns this kind of helper into a dependency.
-- `PATCH` uses `exclude_unset` and `exclude_none`, so `{"tags": []}` clears the tags, a body without `tags` leaves them alone, and an explicit `null` cannot overwrite a required field like `title` with `None`. (To reject explicit `null` with HTTP 422 instead of ignoring it, add a `@model_validator` that checks `"title" in self.model_fields_set and self.title is None`.)
+- `PATCH` uses `exclude_unset`, so `{"tags": []}` clears the tags while a body without `tags` leaves them alone. `BookmarkUpdate` has all-optional fields for that reason. Its `not_null` validator closes the hole this opens: defaults are not validated, so a missing `title` is fine, but an explicit `{"title": null}` gets a 422 instead of storing `None` in a required field.
 - Plain `def` endpoints are right here: the storage is a dict, and nothing is awaited. Chapter 17 switches to `async def` together with an async database driver.
 
 A script that exercises the whole API through the test client:

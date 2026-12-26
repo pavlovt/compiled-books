@@ -198,13 +198,11 @@ class Move:
 def unique_path(path: Path, taken: set[Path]) -> Path:
     """Return path, or add -1, -2, ... before the suffix."""
     candidate, n = path, 0
-    suffix = "".join(path.suffixes)
-    stem = (
-        path.name[: -len(suffix)] if suffix else path.name
-    )
     while candidate.exists() or candidate in taken:
         n += 1
-        candidate = path.with_name(f"{stem}-{n}{suffix}")
+        candidate = path.with_name(
+            f"{path.stem}-{n}{path.suffix}"
+        )
     return candidate
 
 
@@ -1979,9 +1977,7 @@ def test_monthly_report(write_csv, tmp_path, capsys):
     assert "bad date &#x27;x&#x27;" in html
 
 
-def test_rate_failure_exits_1(
-    write_csv, tmp_path, caplog
-):
+def test_rate_failure_exits_1(write_csv, tmp_path, caplog):
     rules = tmp_path / "rules.toml"
     rules.write_text("[categories]\n", encoding="utf-8")
     export = write_csv("a.csv", "2026-11-06,GITHUB,10,USD")

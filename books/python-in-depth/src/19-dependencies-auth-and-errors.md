@@ -448,8 +448,8 @@ async def register(data: UserCreate,
     try:
         await session.commit()
     except IntegrityError:
-        await session.rollback()
-        raise Conflict("Email taken") from None
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "Email taken") from None
     return user
 
 
@@ -482,7 +482,7 @@ async def list_users(session: SessionDep) -> list[User]:
     return list(await session.scalars(select(User)))
 ```
 
-The new models in `app/models.py` are `UserCreate` (`email: EmailStr` and a `password` with `min_length=12`), `UserOut` (`id`, `email` and `role`, read with `from_attributes`, so the hash never leaves) and `Token` (`access_token`, and `token_type` defaulting to `"bearer"`). Emails are lower-cased on both registration and login because `EmailStr` normalises only the domain part. Note what `login` does for an unknown email: it still runs a full Argon2 verification, against `DUMMY_HASH`. Otherwise "no such user" would answer in a millisecond and "wrong password" in 30, and the difference would tell an attacker which emails have accounts. The message is the same for both for the same reason. (Returning `409 Email taken` from `/register` still leaks whether an email is registered; apps that must prevent enumeration send a verification email instead and return a generic `202`.)
+The new models in `app/models.py` are `UserCreate` (`email: EmailStr` and a `password` with `min_length=12`), `UserOut` (`id`, `email` and `role`, read with `from_attributes`, so the hash never leaves) and `Token` (`access_token`, and `token_type` defaulting to `"bearer"`). Emails are lower-cased on both registration and login because `EmailStr` normalises only the domain part. Note what `login` does for an unknown email: it still runs a full Argon2 verification, against `DUMMY_HASH`. Otherwise "no such user" would answer in a millisecond and "wrong password" in 30, and the difference would tell an attacker which emails have accounts. The message is the same for both for the same reason. `/register` still leaks whether an email has an account, through its 409. An app that must hide that answers every registration with the same `202` and sends an email instead.
 
 ### API keys
 
@@ -756,7 +756,7 @@ async def request_id(request: Request, call_next):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 ```
@@ -793,7 +793,7 @@ exit B
 'hi'
 ```
 
-That is why `app/main.py` adds `CORSMiddleware` last: outermost, it adds CORS headers even to responses produced by the middleware inside it, and browsers need those headers to read handled errors (4xx) too. Inside all user middleware sits FastAPI's exception middleware, so `HTTPException` and your handlers have already produced a normal response when `call_next` returns; only the catch-all `Exception` handler (`ServerErrorMiddleware`) sits at the very top, outside everything—which means unhandled 500 responses do not receive CORS headers from `CORSMiddleware`.
+That is why `app/main.py` adds `CORSMiddleware` last: outermost, it adds CORS headers even to responses produced by the middleware inside it, and browsers need those headers to read handled errors (4xx) too. Inside all user middleware sits FastAPI's exception middleware, so `HTTPException` and your handlers have already produced a normal response when `call_next` returns; only the catch-all `Exception` handler (`ServerErrorMiddleware`) sits at the very top, outside everything. So an unhandled 500 has no CORS headers, and browser code cannot read it.
 
 ### Pure ASGI middleware
 

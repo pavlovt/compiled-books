@@ -313,7 +313,7 @@ frozenset({'rating'})
 
 `isinstance(m, Movie)` raises `TypeError: TypedDict does not support instance and class checks`: there is no class to check against, only a dictionary.
 
-Assignability between `TypedDict`s is **structural**: a `Point3` with keys `x`, `y` and `z` can be passed where a `Point` with `x` and `y` is expected, because it has every key `Point` requires. A `dict[str, int]` cannot be, because nothing guarantees which keys it has. And a `TypedDict` is not a `dict[str, int]` either—both because extra keys of a `Point3` passed as a `Point` could have any type and, even when `closed=True`, because `dict` is mutable (allowing `.clear()` or deleting required keys). Ask for `Mapping[str, object]` when a function just reads any typed dictionary.
+Assignability between `TypedDict`s is **structural**: a `Point3` with keys `x`, `y` and `z` can be passed where a `Point` with `x` and `y` is expected, because it has every key `Point` requires. A `dict[str, int]` cannot be, because nothing guarantees which keys it has. And a `TypedDict` is not a `dict[str, int]` either: the extra keys of a `Point3` passed as a `Point` could have any type, and a function that takes a `dict` may call `.clear()` or delete a required key. Ask for `Mapping[str, object]` when a function just reads any typed dictionary.
 
 New in 3.15 (PEP 728), `class Point(TypedDict, closed=True)` says that no other keys may exist, so passing a `Point3` to it becomes an error. `extra_items=str` instead allows any other keys with `str` values, which describes dictionaries like HTTP headers or tags.
 

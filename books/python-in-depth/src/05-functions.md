@@ -404,7 +404,7 @@ The name in `except ... as err` is the other special case. Python deletes it at 
 
 > **Coming from JS/TS.** Every Python variable behaves roughly like a `var` in JavaScript: scoped to the function, not the block. There is no `let` or `const`, and no way to declare a variable at all; assignment is declaration. Keep functions short and this rarely matters. It does matter for closures created in loops, covered next.
 
-Class bodies are a scope too, but an odd one: methods inside a class body cannot see the class's own names without `self.` or the class name, and comprehensions inside a class body cannot see them either (except in their **outermost iterable**, which runs in the class scope—neither `self.` nor the class name exists yet while the class body runs). Chapter 6 covers this.
+Class bodies are a scope too, but an odd one: methods inside a class body cannot see the class's own names without `self.` or the class name, and comprehensions cannot see them at all, because neither `self` nor the class exists while the body runs. The exception is a comprehension's outermost iterable, which is evaluated in the class scope. Chapter 6 covers this.
 
 ## Closures
 

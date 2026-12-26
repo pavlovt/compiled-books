@@ -93,7 +93,7 @@ TWO
 Two sharp edges:
 
 - **Buffering.** When stdout is a pipe or a file it is block-buffered, so output appears in chunks, out of order with stderr, which is line-buffered. Use `print(..., flush=True)` for progress lines, or `python -u` (`PYTHONUNBUFFERED=1`) when a supervisor reads the output live.
-- **Closed pipes.** In `python big.py | head -2`, `head` exits after two lines, the next write fails and Python prints a `BrokenPipeError` traceback. Filters meant for pipelines catch `BrokenPipeError` in `main`, redirect stdout's file descriptor to `os.devnull` (`devnull = os.open(os.devnull, os.O_WRONLY); os.dup2(devnull, sys.stdout.fileno())`), and exit quietly—without redirecting stdout, Python prints `Exception ignored on flushing sys.stdout` when shutting down.
+- **Closed pipes.** In `python big.py | head -2`, `head` exits after two lines, the next write fails and Python prints a `BrokenPipeError` traceback. Filters meant for pipelines catch `BrokenPipeError` in `main` and exit quietly. Python still flushes stdout at shutdown and would complain again, so first point it at the null device: `os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())`.
 
 In 3.15 the standard streams use UTF-8 on every platform, because UTF-8 mode is on by default (Chapter 2); with 3.14 on Windows, redirected output uses the active Windows ANSI code page (such as `cp1252`).
 
@@ -279,11 +279,13 @@ from typing import Annotated
 
 import typer
 
+
 def read_text(paths: list[Path]) -> str:
     if not paths:
         return sys.stdin.read()
     return "\n".join(p.read_text(encoding="utf-8")
                      for p in paths)
+
 
 app = typer.Typer(help="Simple statistics about text.",
                   add_completion=False)

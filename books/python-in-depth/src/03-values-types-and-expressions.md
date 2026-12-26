@@ -111,8 +111,7 @@ Decimal('0.3')
 >>> Decimal("2.675").quantize(cents, rounding=ROUND_HALF_UP)
 Decimal('2.68')
 >>> Decimal(0.1)
-Decimal('0.100000000000000005551115123125782702118'
-        '1583404541015625')
+Decimal('0.1000000000000000055511151231257827021181583404541015625')
 >>> from fractions import Fraction
 >>> Fraction(1, 3) + Fraction(1, 6)
 Fraction(1, 2)
@@ -186,11 +185,9 @@ Ordering comparisons between unrelated types raise an error instead of guessing:
 
 ```python
 >>> 1 < "a"
-TypeError: '<' not supported between instances
-    of 'int' and 'str'
+TypeError: '<' not supported between instances of 'int' and 'str'
 >>> None < 1
-TypeError: '<' not supported between instances
-    of 'NoneType' and 'int'
+TypeError: '<' not supported between instances of 'NoneType' and 'int'
 ```
 
 Sequences compare **lexicographically**, element by element: `(1, 2) < (1, 3)` is `True`, and so is `[1, 2] == [1, 2]`. Strings compare by Unicode code point, so `"Zebra" < "apple"` is `True` (uppercase letters come first). For human-friendly sorting, sort with a key such as `str.casefold` (Chapter 3).

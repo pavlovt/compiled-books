@@ -22,17 +22,19 @@ You can see the bytecode with the `dis` module:
 
 ```python
 import dis
+
 def add_tax(price, rate=0.2):
     return price * (1 + rate)
+
 dis.dis(add_tax)
 ```
 
 On CPython 3.15 this prints:
 
 ```text
-  2           RESUME                   0
+  3           RESUME                   0
 
-  3           LOAD_FAST_BORROW         0 (price)
+  4           LOAD_FAST_BORROW         0 (price)
               LOAD_SMALL_INT           1
               LOAD_FAST_BORROW         1 (rate)
               BINARY_OP                0 (+)
@@ -333,7 +335,7 @@ Hello, Ada!
 
 The guard keeps the "run me" code from running on import, so the same file can be a reusable module and a script. It also matters for `multiprocessing`: since Python 3.14, Linux defaults to `forkserver` (alongside `spawn` on Windows and macOS), so child processes re-import your main module on **all** major platforms by default (Chapter 14).
 
-`python -m name` runs a module found on `sys.path` as `__main__`. That is how you run tools that live inside an environment without knowing where their executable is: `python -m pytest`, `python -m http.server 8000`, `python -m json.tool data.json`. It also puts the current working directory on `sys.path`, unlike a standalone script wrapper on `PATH`—useful when tests import a local package or module directly. It also runs a package that has a `__main__.py` file.
+`python -m name` runs a module found on `sys.path` as `__main__`. That is how you run tools that live inside an environment without knowing where their executable is: `python -m pytest`, `python -m http.server 8000`, `python -m json.tool data.json`. It also puts the current directory on `sys.path`, which the plain `pytest` command does not, so tests can import a module that lies next to them. And it runs a package that has a `__main__.py` file.
 
 > **Coming from JS/TS.** ES modules are also singletons evaluated once and cached (so module-level mutable state is shared in both languages), and `import.meta.main` (Deno, Bun, recent Node) plays the role of `__name__ == "__main__"`. The difference is **encapsulation**: in ESM, unexported top-level bindings stay private and exports are read-only live bindings to importers; in Python, every top-level name becomes a public, mutable attribute on the module object (`import greet` lets callers read or even rebind `greet.x`). Chapter 8 covers the import system.
 
